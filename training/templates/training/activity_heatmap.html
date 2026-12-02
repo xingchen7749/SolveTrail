@@ -1,0 +1,49 @@
+<section class="panel section-gap activity" aria-labelledby="activity-title" data-activity>
+  <div class="activity-heading">
+    <h2 id="activity-title">刷题热力图</h2>
+    <div class="activity-ranges" role="group" aria-label="统计范围" data-activity-ranges hidden>
+      {% for period in heatmap.periods %}
+        <button type="button" aria-controls="activity-calendar" aria-pressed="{% if period.months == heatmap.selected.months %}true{% else %}false{% endif %}" data-range="{{ period.months }}" data-start="{{ period.start|date:'Y-m-d' }}" data-weeks="{{ period.week_count }}" data-first-month="{{ period.first_month|default_if_none:'' }}" data-solved="{{ period.solved }}" data-archived="{{ period.archived }}">{{ period.label }}</button>
+      {% endfor %}
+    </div>
+  </div>
+  <div id="activity-calendar">
+    <div class="activity-meta">
+      <p><span data-activity-label>{{ heatmap.selected.label }}</span>共 AC <strong data-activity-solved>{{ heatmap.selected.solved }}</strong> 题 · 归档 <strong data-activity-archived>{{ heatmap.selected.archived }}</strong> 条</p>
+      <div class="activity-legend" role="img" aria-label="AC 题数从少到多分为 0、1、2 到 3、4 到 7、8 题及以上">
+        <span>少</span>
+        <span data-level="0" title="0 题"></span>
+        <span data-level="1" title="1 题"></span>
+        <span data-level="2" title="2–3 题"></span>
+        <span data-level="3" title="4–7 题"></span>
+        <span data-level="4" title="8 题及以上"></span>
+        <span>多</span>
+      </div>
+    </div>
+    <form class="activity-scroll" method="get" action="{% url 'dashboard' %}#day-records" data-activity-scroll>
+      <input type="hidden" name="range" value="{{ heatmap.selected.months }}">
+      <div class="activity-calendar" style="--weeks: {{ heatmap.selected.week_count }}">
+        <div class="activity-weekdays" aria-hidden="true">
+          <span></span><span>一</span><span></span><span>三</span><span></span><span>五</span><span></span><span>日</span>
+        </div>
+        {% for week in heatmap.weeks %}
+          <div class="activity-week"{% if forloop.counter0 < heatmap.selected.first_week %} hidden{% endif %}>
+            {% with month=week.month|default_if_none:'' %}
+            <span class="activity-month" data-month="{{ month }}" aria-hidden="true">{% if forloop.counter0 == heatmap.selected.first_week %}{% if heatmap.selected.first_month %}{{ heatmap.selected.first_month }}月{% endif %}{% elif month %}{{ month }}月{% endif %}</span>
+            {% endwith %}
+            {% for day in week.days %}
+              {% if day %}
+                {% with iso=day.date|date:'Y-m-d' %}
+                <button type="submit" name="date" value="{{ iso }}" class="activity-day" data-level="{{ day.level }}" data-activity-date="{{ iso }}" tabindex="{% if day.date == heatmap.focus_date %}0{% else %}-1{% endif %}"{% if day.date < heatmap.selected.start %} disabled{% endif %} aria-pressed="{% if day.date == selected_date %}true{% else %}false{% endif %}" aria-controls="day-records" aria-label="{{ day.date|date:'Y-m-d l' }} · AC {{ day.solved }} 题 · 归档 {{ day.archived }} 条"></button>
+                {% endwith %}
+              {% else %}
+                <span aria-hidden="true"></span>
+              {% endif %}
+            {% endfor %}
+          </div>
+        {% endfor %}
+      </div>
+    </form>
+  </div>
+  <div class="activity-tooltip" data-activity-tooltip aria-hidden="true" hidden></div>
+</section>

@@ -1,0 +1,8 @@
+<div data-day-records-content="{{ selected_date|date:'Y-m-d' }}">
+  <div class="panel-title">
+    <h2 id="day-records-title" tabindex="-1">{% if selected_date == today %}今日记录{% else %}当日记录{% endif %} · <time datetime="{{ selected_date|date:'Y-m-d' }}">{{ selected_date|date:'Y-m-d' }}</time></h2>
+    <a href="{% url 'records' %}">全部记录 →</a>
+  </div>
+  {% include 'training/record_table.html' with entries=page_obj empty_message='当天暂无归档记录。' %}
+  {% include 'training/pagination.html' with pagination_anchor='#day-records' %}
+</div>

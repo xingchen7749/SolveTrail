@@ -1,0 +1,41 @@
+{% extends 'training/base.html' %}
+{% block title %}过题记录 · SolveTrail{% endblock %}
+{% block content %}
+<header class="page-head"><h1>过题记录</h1></header>
+<form class="record-search" method="get" action="{% url 'records' %}" data-record-search>
+  <div class="record-toolbar">
+    <label>题目平台<select name="platform"><option value="">全部平台</option>{% for value, label in platforms %}<option value="{{ value }}" {% if request.GET.platform == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <label>账号<select name="account"><option value="">全部账号</option><option value="unassigned" {% if request.GET.account == 'unassigned' %}selected{% endif %}>未关联</option>{% for account in accounts %}<option value="{{ account.pk }}" {% if request.GET.account == account.pk|stringformat:"s" %}selected{% endif %}>{{ account }}</option>{% endfor %}</select></label>
+    <label>判题结果<select name="verdict"><option value="">全部结果</option>{% for key, label in verdicts %}<option value="{{ key }}" {% if request.GET.verdict == key %}selected{% endif %}>{{ key }} · {{ label }}</option>{% endfor %}</select></label>
+    <label class="record-keyword">搜索
+      <input type="search" name="q" placeholder="搜索题名、题号、平台或账号…" maxlength="1000" value="{{ query }}">
+    </label>
+  </div>
+  <button type="submit">筛选</button>
+</form>
+<div id="record-results">
+  <section class="panel">
+    <header class="panel-title"><h2>历史提交记录</h2><span class="muted nowrap" role="status">共 {{ record_total }} 条</span></header>
+    {% regroup entries by day as groups %}
+    {% for group in groups %}
+      <section class="record-day">
+        <h3>{% if group.grouper %}{% if group.grouper == today %}今天 · {% endif %}<time datetime="{{ group.grouper|date:'Y-m-d' }}">{{ group.grouper|date:"Y年n月j日 l" }}</time>{% else %}日期未知{% endif %}<small>{{ group.list|length }} 条</small></h3>
+        <ul>
+          {% for record in group.list %}
+          <li class="record-row">
+            <span class="record-platform">{{ record.problem.get_platform_display }}</span>
+            <div class="record-info">
+              <a class="item-title" href="{% url 'problem' record.problem_id %}">{{ record.problem }}</a>
+              <small>{% if record.problem.title %}{{ record.problem.key }} · {% endif %}{{ record.account.handle|default:"未关联" }} · {% if record.submitted_at %}提交于 <time datetime="{{ record.submitted_at|date:'c' }}">{{ record.submitted_at|date:'H:i' }}</time>{% else %}提交时间未知{% endif %}</small>
+            </div>
+            <span class="pill {% if record.verdict == 'AC' %}passed{% endif %}">{{ record.verdict }}</span>
+            {% if record.problem_link %}<a class="button" href="{{ record.problem_link }}" target="_blank" rel="noopener noreferrer" aria-label="查看原题 {{ record.problem }}">查看原题 ↗</a>{% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+      </section>
+    {% empty %}<p class="empty">暂无符合条件的记录。</p>{% endfor %}
+  </section>
+  {% include 'training/pagination.html' %}
+</div>
+{% endblock %}

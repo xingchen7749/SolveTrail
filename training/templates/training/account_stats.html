@@ -1,0 +1,19 @@
+{% with profile=item.account.rating.profile %}
+<dl class="account-metrics">
+  {% if item.rated %}
+    <div><dt>当前 Rating</dt><dd>{% if profile.rating != None %}{{ profile.rating|floatformat:"0g" }}{% else %}—{% endif %}</dd></div>
+    <div><dt>最高 Rating</dt><dd>{% if profile.max_rating != None %}{{ profile.max_rating|floatformat:"0g" }}{% else %}—{% endif %}</dd></div>
+  {% endif %}
+  <div><dt>已归档通过题数</dt><dd>{{ item.solved|floatformat:"0g" }}</dd></div>
+</dl>
+{% if item.account.rating.updated_at %}
+  <p class="account-extra">{% if profile.rank %}<strong>{{ profile.rank }}</strong>{% endif %}{{ profile.contests }} 场 Rated 比赛</p>
+  {% if profile.history %}
+    <details class="account-history"><summary>最近比赛 Rating <span>{{ profile.history|length }} 场</span></summary>
+      <ol>{% for row in profile.history %}<li><span>{{ row.name }}</span><strong>{{ row.rating|floatformat:"0g" }}</strong></li>{% endfor %}</ol>
+    </details>
+  {% endif %}
+  <small>比赛资料更新于 <time datetime="{{ item.account.rating.updated_at|date:'c' }}">{{ item.account.rating.updated_at|date:"Y-m-d H:i" }}</time></small>
+{% endif %}
+{% if item.account.rating.error %}<p class="error-text">比赛资料更新失败 · {{ item.account.rating.error }}</p>{% endif %}
+{% endwith %}

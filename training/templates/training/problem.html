@@ -1,0 +1,28 @@
+{% extends 'training/base.html' %}
+{% block title %}{{ problem }} · SolveTrail{% endblock %}
+{% block content %}
+<a class="back" href="{% url 'records' %}">← 返回过题记录</a>
+<header class="page-head">
+  <div><h1>{{ problem }}</h1><p>{{ problem.get_platform_display }} · {{ problem.key }} · {% if problem.solved %}已通过{% else %}未通过{% endif %}</p></div>
+  {% with problem.url as url %}{% if url %}<a class="button" href="{{ url }}" target="_blank" rel="noopener noreferrer">打开原题 ↗</a>{% endif %}{% endwith %}
+</header>
+{% if problem_info %}
+<section class="panel"><h2>标签与难度</h2>
+  <ul class="sync-sources">{% for row in problem_info %}<li>{{ row.source }}{% if row.difficulty %} · {{ row.scale }} {{ row.difficulty }}{% endif %}{% if row.tags %} · {{ row.tags|join:"、" }}{% endif %}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+<section class="panel section-gap">
+  <h2>记录来源</h2>
+  {% if page_obj %}
+  <div class="table-wrap"><table><thead><tr><th scope="col">判题</th><th scope="col">账号</th><th scope="col">来源</th><th scope="col">提交时间</th><th scope="col">链接</th></tr></thead><tbody>
+    {% for record in page_obj %}
+    <tr><td><span class="pill {% if record.verdict == 'AC' %}passed{% endif %}">{{ record.verdict }}</span></td><td>{{ record.account.handle|default:"未关联" }}</td>
+      <td>{{ record.source_labels|join:" · " }}</td>
+      <td class="nowrap">{{ record.submitted_at|date:"Y-m-d H:i"|default:"—" }}</td>
+      <td>{% if record.original_url %}<a href="{{ record.original_url }}" target="_blank" rel="noopener noreferrer">原始链接 ↗</a>{% else %}—{% endif %}</td></tr>
+    {% endfor %}
+  </tbody></table></div>
+  {% else %}<p class="empty">此题尚无归档记录。</p>{% endif %}
+  {% include 'training/pagination.html' %}
+</section>
+{% endblock %}

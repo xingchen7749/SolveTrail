@@ -1,0 +1,44 @@
+x-app: &app
+  build: .
+  environment:
+    DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY in .env}
+    SOLVETRAIL_CREDENTIAL_KEY: ${SOLVETRAIL_CREDENTIAL_KEY:-}
+    POSTGRES_HOST: db
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: solvetrail
+      POSTGRES_USER: solvetrail
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - training_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "solvetrail", "-d", "solvetrail"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+  migrate:
+    <<: *app
+    command: python manage.py migrate --noinput
+    depends_on:
+      db:
+        condition: service_healthy
+  web:
+    <<: *app
+    command: gunicorn solvetrail.wsgi:application --bind 0.0.0.0:8000 --worker-class gthread --threads 4 --timeout 300
+    ports:
+      - "127.0.0.1:${SOLVETRAIL_PORT:-8000}:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+  worker:
+    <<: *app
+    command: python manage.py sync_worker
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+volumes:
+  training_data:

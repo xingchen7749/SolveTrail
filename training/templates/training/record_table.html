@@ -1,0 +1,22 @@
+{% with time_format=time_format|default:"Y-m-d H:i" %}
+{% if entries %}
+<div class="table-wrap">
+<table>
+  <thead><tr><th scope="col">题目</th><th scope="col">结果</th><th scope="col">账号</th><th scope="col">提交时间</th></tr></thead>
+  <tbody>
+  {% for record in entries %}
+  <tr>
+    <td>
+      <a class="item-title" href="{% url 'problem' record.problem_id %}">{{ record.problem }}</a>
+      <small>{{ record.problem.get_platform_display }}{% if record.problem.title %} · {{ record.problem.key }}{% endif %}{% if record.problem_link %} · <a class="nowrap" href="{{ record.problem_link }}" target="_blank" rel="noopener noreferrer" aria-label="打开原题 {{ record.problem }}">原题 ↗</a>{% endif %}</small>
+    </td>
+    <td><span class="pill {% if record.verdict == 'AC' %}passed{% endif %}">{{ record.verdict }}</span></td>
+    <td>{{ record.account.handle|default:"未关联" }}</td>
+    <td class="nowrap">{{ record.submitted_at|date:time_format|default:"—" }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}<p class="empty">{{ empty_message|default:'暂无符合条件的记录。' }}</p>{% endif %}
+{% endwith %}

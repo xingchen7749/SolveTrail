@@ -1,0 +1,43 @@
+{% extends 'training/base.html' %}
+{% block title %}补题 Tracker · SolveTrail{% endblock %}
+{% block content %}
+<header class="page-head center-heading"><div><h1>补题 Tracker</h1></div></header>
+<div class="contest-center" data-center-url="{% url 'contest-center-status' %}?kind={{ kind }}" data-center-active="{{ active|yesno:'true,false' }}">
+  <div class="center-command">
+    <nav class="center-filters" aria-label="补题平台">
+      {% for key, label in trackers %}<a class="button" href="?kind={{ key }}"{% if key == kind %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+    </nav>
+    <form class="actions center-job-actions" method="post" action="{% url 'contest-center-action' %}">{% csrf_token %}
+      <input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="account" value="{{ account }}">
+      <input type="hidden" name="category" value="{{ category }}"><input type="hidden" name="q" value="{{ q }}">
+      <button class="primary" name="action" value="tracker"{% if directory_busy %} disabled{% endif %}>{% if directory_busy %}目录更新中…{% else %}刷新目录{% endif %}</button>
+      <button name="action" value="sync"{% if not accounts or sync_busy %} disabled{% endif %}>{% if sync_busy %}账号同步中…{% else %}同步账号{% endif %}</button>
+    </form>
+  </div>
+  <div class="center-overview">
+  <div data-center-summary>{% include 'training/contest_center_summary.html' %}</div>
+  </div>
+  <section class="panel center-browser" aria-label="筛选与更新状态">
+    <form class="filters" method="get" data-center-filter>
+      <input type="hidden" name="kind" value="{{ kind }}">
+      <input type="hidden" name="category" value="{{ category }}">
+      <label>搜索比赛或题目<input name="q" type="search" value="{{ q }}" maxlength="100"></label>
+      <label>账号<select name="account"><option value="">全部账号</option>{% for entry in accounts %}<option value="{{ entry.pk }}"{% if account == entry.pk|stringformat:'s' %} selected{% endif %}>{{ entry.handle }}</option>{% endfor %}</select></label>
+      <button type="submit">筛选</button>
+    </form>
+    <nav class="center-filters center-series" aria-label="赛事系列">
+      <a href="{% querystring category=None page=None %}"{% if not category %} aria-current="page"{% endif %}>全部</a>
+      {% for item in categories %}<a href="{% querystring category=item page=None %}"{% if category == item %} aria-current="page"{% endif %}>{{ item }}</a>{% endfor %}
+    </nav>
+  <details class="center-status"{% if active or has_errors %} open{% endif %}>
+    <summary>后台更新状态</summary>
+    <ul class="sync-sources" data-center-status aria-live="polite">
+    {% for item in sources %}{% include 'training/contest_center_status_item.html' %}{% endfor %}
+    {% for item in checks %}{% include 'training/contest_center_status_item.html' %}{% endfor %}
+    </ul>
+  </details>
+  <p class="error-text" data-center-error role="status"></p>
+  </section>
+  <div data-center-results>{% include 'training/contest_center_results.html' %}</div>
+</div>
+{% endblock %}

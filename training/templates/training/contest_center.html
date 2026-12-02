@@ -1,0 +1,49 @@
+{% extends 'training/base.html' %}
+{% block title %}赛事日程 · SolveTrail{% endblock %}
+{% block content %}
+<header class="page-head center-heading"><div><h1>赛事日程</h1><p>北京时间 · UTC+8</p></div></header>
+<div class="contest-center" data-center-url="{% url 'contest-center-status' %}" data-center-active="{{ active|yesno:'true,false' }}">
+  <div class="center-command">
+    <form class="actions center-job-actions" method="post" action="{% url 'contest-center-action' %}{% querystring phase=phase %}">{% csrf_token %}
+      <button class="primary" name="action" value="calendar"{% if source_busy %} disabled{% endif %}>{% if source_busy %}日程更新中…{% else %}刷新日程{% endif %}</button>
+    </form>
+  </div>
+  <div class="center-overview">
+  <div data-center-summary>{% include 'training/contest_center_summary.html' %}</div>
+  <div class="center-personal">
+    <form method="post" action="{% url 'contest-center-action' %}{% querystring phase=phase %}">{% csrf_token %}
+      <button name="action" value="progress"{% if progress_busy %} disabled{% endif %}>{% if progress_busy %}正在同步比赛进度…{% else %}同步比赛进度{% endif %}</button>
+    </form>
+    <details class="center-verify"><summary>核验比赛链接</summary>
+      <form class="filters" method="post" action="{% url 'contest-center-action' %}{% querystring phase=phase %}">{% csrf_token %}
+        <label>官方比赛链接<input type="url" name="url" maxlength="250" required placeholder="https://"></label>
+        <button name="action" value="verify"{% if progress_busy %} disabled{% endif %}>{% if progress_busy %}核验中…{% else %}提交核验{% endif %}</button>
+      </form>
+    </details>
+  </div>
+  </div>
+  <section class="panel center-browser" aria-label="筛选与更新状态">
+    <nav class="center-filters" aria-label="赛程状态">
+      {% for key, label in phases %}{% if key != 'attended' or has_attended %}
+      <a class="button" href="{% querystring phase=key page=None %}"{% if key == phase %} aria-current="page"{% endif %}>{{ label }}</a>
+      {% endif %}{% endfor %}
+    </nav>
+    <form class="filters" method="get" data-center-filter>
+      <input type="hidden" name="phase" value="{{ phase }}">
+      <label>搜索比赛<input name="q" type="search" value="{{ q }}" maxlength="100"></label>
+      <label>比赛平台<select name="platform"><option value="">全部平台</option>{% for key, label in platforms %}<option value="{{ key }}"{% if platform == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+      <button type="submit">筛选</button>
+    </form>
+    <small>{% if phase == 'attended' %}全部已同步参赛历史{% else %}未来 90 天 / 最近结束 7 天{% endif %} · 北京时间</small>
+  <details class="center-status"{% if active or has_errors %} open{% endif %}>
+    <summary>后台更新状态</summary>
+    <ul class="sync-sources" data-center-status aria-live="polite">
+    {% for item in sources %}{% include 'training/contest_center_status_item.html' %}{% endfor %}
+    {% for item in checks %}{% include 'training/contest_center_status_item.html' %}{% endfor %}
+    </ul>
+  </details>
+  <p class="error-text" data-center-error role="status"></p>
+  </section>
+  <div data-center-results>{% include 'training/contest_center_results.html' %}</div>
+</div>
+{% endblock %}

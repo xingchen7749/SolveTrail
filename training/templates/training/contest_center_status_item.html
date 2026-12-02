@@ -1,0 +1,1 @@
+<li>{{ item.label }} · {{ item.status_label }}{% if item.updated_at %} · {{ item.updated_at|date:"m-d H:i" }}{% endif %}{% if item.fetched %} · 已读取 {{ item.fetched }}{% endif %}{% if item.auto_date %} · 自动检查 {{ item.auto_date|date:"Y-m-d" }} {{ item.auto_status }}{% endif %}{% if item.error %}<span class="error-text"> · {{ item.error }}</span>{% endif %}</li>

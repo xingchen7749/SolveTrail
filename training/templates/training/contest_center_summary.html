@@ -1,0 +1,13 @@
+{% if tab == 'tracker' %}
+<dl class="center-summary" aria-label="补题进度">
+  <div><dt>比赛</dt><dd>{{ page_obj.paginator.count }}</dd></div>
+  <div><dt>已完成</dt><dd>{{ completed }}</dd></div>
+  <div><dt>已 AC 题位</dt><dd>{{ total_solved }} <small>/ {{ total_tasks }}</small></dd></div>
+</dl>
+{% else %}
+<dl class="center-summary" aria-label="公开赛程概览">
+  <div><dt>未来 7 天</dt><dd>{{ week_count }} <small>场</small></dd></div>
+  <div><dt>正在进行</dt><dd>{{ running_count }} <small>场</small></dd></div>
+  <div><dt>下一场比赛</dt>{% if next_event %}<dd class="center-next"><a href="{{ next_event.url }}" target="_blank" rel="noopener noreferrer">{{ next_event.title }}</a><small>{{ next_event.start_local|date:"m-d H:i" }}</small></dd>{% else %}<dd>—</dd>{% endif %}</div>
+</dl>
+{% endif %}

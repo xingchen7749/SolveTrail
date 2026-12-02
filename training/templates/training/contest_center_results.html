@@ -1,0 +1,77 @@
+{% if request.GET.fragment == 'results' %}{% include 'training/contest_center_summary.html' %}{% endif %}
+{% if tab == 'tracker' %}
+<section class="panel">
+  {% if page_obj.object_list %}
+  <div class="table-wrap center-matrix" tabindex="0" role="region" aria-label="补题矩阵">
+    <table>
+      <thead><tr><th scope="col">比赛</th>{% for number in columns %}<th scope="col">{{ number }}</th>{% endfor %}</tr></thead>
+      <tbody>
+      {% for row in page_obj %}
+      <tr>
+        <th scope="row">
+          <a class="item-title" href="{{ row.contest.url }}" target="_blank" rel="noopener noreferrer">{{ row.contest.title }} ↗</a>
+          <small>{{ row.series }}{% if row.year %} · {{ row.year }}{% endif %}{% if row.contest.account %} · {{ row.contest.account.handle }} 私有{% endif %}</small>
+          <small>{{ row.solved }} / {{ row.size }} AC{% if row.placeholders %} · 题目详情需登录{% elif row.pending %} · 题单核对中{% endif %}</small>
+        </th>
+        {% for task in row.cells %}
+        <td>{% if task.url %}<a class="center-task {{ task.color }}{% if task.solved %} passed{% endif %}" href="{{ task.url }}" target="_blank" rel="noopener noreferrer" aria-label="{{ task.label }} {{ task.title }}{% if task.solved %}，已 AC{% endif %}" title="{{ task.title }}{% if task.difficulty %} · {{ task.difficulty }} · {{ task.difficulty_source }}{% endif %}">
+          <strong>{{ task.label }}</strong>{% if task.solved %}<small class="center-ac">✓ AC</small>{% endif %}{% if task.difficulty %}<small>{{ task.difficulty }}</small>{% if task.difficulty_source %}<small class="center-rating-source">{{ task.difficulty_source }}</small>{% endif %}{% endif %}
+        </a>{% else %}<span class="center-task"><strong>{{ task.label }}</strong><small>需登录查看详情</small></span>{% endif %}</td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<p class="empty">暂无符合条件的比赛。首次使用可以刷新目录。</p>{% endif %}
+  {% include 'training/pagination.html' %}
+</section>
+{% else %}
+<section class="panel center-results">
+  {% for day, clusters in days %}
+  <section class="center-day">
+    <h2>{{ day|date:"m月d日 · l" }}</h2>
+    {% for cluster in clusters %}
+    <div class="center-time-group">
+      {% for lane in cluster.lanes %}
+      <div class="center-lane">
+        <div class="center-event-time"><time datetime="{{ lane.start|date:'c' }}">{{ lane.start|date:"H:i" }}</time>
+          <small>开始{% if lane.events|length > 1 %} · {{ lane.events|length }} 场{% endif %}</small>
+        </div>
+        {% for item in lane.events %}
+        {% if phase == 'attended' %}
+          <details class="center-participation" data-participation="{{ item.row.pk }}">
+            <summary><span class="pill">{{ item.row.account.get_platform_display }} · 已参加</span><strong>{{ item.row.title }}</strong><span>{{ item.row.account.handle }} · <span class="when-closed">展开题目</span><span class="when-open">收起题目</span></span></summary>
+            <div class="center-participation-body">
+              <p>{{ item.row.starts_at|date:"m-d H:i" }} – {{ item.row.ends_at|date:"m-d H:i" }} · <a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">原比赛 ↗</a></p>
+              {% if item.row.note %}<p class="muted">{{ item.row.note }}</p>{% endif %}
+              {% if item.tasks %}<ul class="center-progress-tasks">
+                {% for task in item.tasks %}
+                <li>
+                  <a href="{{ task.url }}" target="_blank" rel="noopener noreferrer">{{ task.label }} · {{ task.title }} ↗</a>
+                  {% if task.during %}<span class="pill passed">赛内 AC {{ task.during|date:"H:i" }}</span>{% endif %}
+                  {% if task.after %}<span class="pill">赛后 AC {{ task.after|date:"m-d H:i" }}</span>{% endif %}
+                  {% if not task.during %}{% if task.unknown %}<span class="pill">赛内待核验</span>{% elif not task.after %}<span class="pill">暂无 AC</span>{% endif %}{% endif %}
+                </li>
+                {% endfor %}
+              </ul>{% else %}<p class="muted">等待比赛题目。</p>{% endif %}
+            </div>
+          </details>
+        {% else %}
+        <article class="center-event">
+          <span class="pill">{{ item.platform_name }}</span>
+          <h3><a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">{{ item.title }} ↗</a></h3>
+          <small><time datetime="{{ item.end_local|date:'c' }}">{% if item.start_local.date != item.end_local.date %}{{ item.end_local|date:"m-d " }}{% endif %}{{ item.end_local|date:"H:i" }}</time> 结束 · {{ item.duration }}</small>
+          {% if phase != 'finished' %}<small data-contest-countdown="{% if phase == 'upcoming' %}{{ item.start }}{% else %}{{ item.end }}{% endif %}" data-contest-phase="{{ phase }}">{% if phase == 'running' %}剩余 {% endif %}{{ item.countdown }}{% if phase == 'upcoming' %}后开始{% endif %}</small>{% endif %}
+        </article>
+        {% endif %}
+        {% endfor %}
+      </div>
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </section>
+  {% empty %}<p class="empty">{% if phase == 'attended' %}暂无符合条件的参赛记录。可同步比赛进度或核验单场比赛。{% else %}暂无符合条件的公开比赛。{% endif %}</p>{% endfor %}
+  {% include 'training/pagination.html' %}
+</section>
+{% endif %}

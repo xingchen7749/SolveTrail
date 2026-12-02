@@ -1,0 +1,34 @@
+{% load static %}<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}SolveTrail{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'training/site.css' %}">
+  <script src="{% static 'training/site.js' %}" defer></script>
+</head>
+<body class="{% if not user.is_authenticated %}signed-out{% endif %}">
+{% if user.is_authenticated %}
+  {% with current=request.resolver_match.url_name %}
+  <aside class="rail">
+    <a class="brand" href="{% url 'dashboard' %}"><span class="brand-mark" aria-hidden="true">↗</span>SolveTrail</a>
+    <nav aria-label="主导航">
+      <a href="{% url 'dashboard' %}" {% if current == 'dashboard' %}aria-current="page"{% endif %}><span aria-hidden="true">◫</span>训练总览</a>
+      <a href="{% url 'records' %}" {% if current == 'records' or current == 'problem' %}aria-current="page"{% endif %}><span aria-hidden="true">≡</span>过题记录</a>
+      <a href="{% url 'contest-center' %}" {% if current == 'contest-center' %}aria-current="page"{% endif %}><span aria-hidden="true">▦</span>赛事日程</a>
+      <a href="{% url 'tracker' %}" {% if current == 'tracker' %}aria-current="page"{% endif %}><span aria-hidden="true">▥</span>补题 Tracker</a>
+      <a href="{% url 'accounts' %}" {% if current == 'accounts' %}aria-current="page"{% endif %}><span aria-hidden="true">@</span>平台账号</a>
+    </nav>
+    <div class="rail-footer">
+      <span class="username" title="{{ user.get_username }}">{{ user.get_username }}</span>
+      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="quiet" type="submit">退出</button></form>
+    </div>
+  </aside>
+  {% endwith %}
+{% endif %}
+<main class="main" id="main">
+  {% for message in messages %}<div class="message {{ message.tags }}" role="status">{{ message }}</div>{% endfor %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

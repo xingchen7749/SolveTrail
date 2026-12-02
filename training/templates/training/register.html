@@ -1,0 +1,13 @@
+{% extends 'training/base.html' %}
+{% block title %}注册 · SolveTrail{% endblock %}
+{% block content %}
+<div class="login-panel">
+  <div class="brand"><span class="brand-mark" aria-hidden="true">↗</span>SolveTrail</div>
+  <h1>注册账号</h1>
+  <form class="form-stack" method="post">
+    {% csrf_token %}{{ form.as_div }}
+    <button class="primary" type="submit">注册</button>
+  </form>
+  <p class="auth-switch"><a href="{% url 'login' %}">返回登录</a></p>
+</div>
+{% endblock %}

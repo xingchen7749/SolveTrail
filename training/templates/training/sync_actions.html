@@ -1,0 +1,6 @@
+<form class="actions sync-actions" method="post" action="{% url 'start-sync' item.account.pk %}">{% csrf_token %}
+  <button class="button" type="submit" data-sync-button {% if not item.sync_available or item.job.status == 'queued' or item.job.status == 'running' %}disabled{% endif %}>{% if item.job.status == 'failed' %}继续同步{% else %}同步{% endif %}</button>
+  {% if manage_session and not item.recent_ac_only %}
+    <button class="button" type="submit" name="mode" value="full" data-sync-full {% if not item.sync_available or item.job.status == 'queued' or item.job.status == 'running' %}disabled{% endif %}>完整重扫</button>
+  {% endif %}
+</form>

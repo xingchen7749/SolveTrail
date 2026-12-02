@@ -1,0 +1,17 @@
+{% extends 'training/base.html' %}
+{% block title %}登录 · SolveTrail{% endblock %}
+{% block content %}
+<div class="login-panel">
+  <div class="brand"><span class="brand-mark" aria-hidden="true">↗</span>SolveTrail</div>
+  <h1>登录</h1>
+  <p class="muted">登录后查看个人训练记录和补题进度。</p>
+  <form class="form-stack" method="post">
+    {% csrf_token %}{{ form.as_div }}
+    <input type="hidden" name="next" value="{{ next }}">
+    <button class="primary" type="submit">登录</button>
+  </form>
+  {% if not user.is_authenticated %}
+    <p class="auth-switch muted">没有账号？<a href="{% url 'register' %}">立即注册</a></p>
+  {% endif %}
+</div>
+{% endblock %}
