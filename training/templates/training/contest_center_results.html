@@ -14,16 +14,16 @@
           <small>{{ row.solved }} / {{ row.size }} AC{% if row.placeholders %} · 题目详情需登录{% elif row.pending %} · 题单核对中{% endif %}</small>
         </th>
         {% for task in row.cells %}
-        <td>{% if task.url %}<a class="center-task {{ task.color }}{% if task.solved %} passed{% endif %}" href="{{ task.url }}" target="_blank" rel="noopener noreferrer" aria-label="{{ task.label }} {{ task.title }}{% if task.solved %}，已 AC{% endif %}" title="{{ task.title }}{% if task.difficulty %} · {{ task.difficulty }} · {{ task.difficulty_source }}{% endif %}">
-          <strong>{{ task.label }}</strong>{% if task.solved %}<small class="center-ac">✓ AC</small>{% endif %}{% if task.difficulty %}<small>{{ task.difficulty }}</small>{% if task.difficulty_source %}<small class="center-rating-source">{{ task.difficulty_source }}</small>{% endif %}{% endif %}
-        </a>{% else %}<span class="center-task"><strong>{{ task.label }}</strong><small>需登录查看详情</small></span>{% endif %}</td>
+        <td>{% if task.url %}<a class="center-task {{ task.color }}{% if task.solved %} passed{% endif %}" href="{{ task.url }}" target="_blank" rel="noopener noreferrer" aria-label="{{ task.label }}{% if task.title %} {{ task.title }}{% endif %}{% if task.solved %}，已 AC{% endif %}{% if task.difficulty %}，难度 {{ task.difficulty }}{% endif %}" title="{{ task.title|default:task.label }}{% if task.difficulty %} · {{ task.difficulty }}{% endif %}{% if task.difficulty_source %} · {{ task.difficulty_source }}{% endif %}">
+          <strong>{{ task.label }}</strong>{% if task.solved %}<small class="center-ac" aria-hidden="true">✓</small>{% endif %}<small class="center-rating">{% if task.difficulty %}{{ task.difficulty }}{% else %}—{% endif %}</small>
+        </a>{% else %}<span class="center-task is-locked" title="{{ task.label }} · 题目详情需登录" aria-label="{{ task.label }}，题目详情需登录"><strong>{{ task.label }}</strong><small class="center-rating">—</small></span>{% endif %}</td>
         {% endfor %}
       </tr>
       {% endfor %}
       </tbody>
     </table>
   </div>
-  {% else %}<p class="empty">暂无符合条件的比赛。首次使用可以刷新目录。</p>{% endif %}
+  {% else %}<p class="empty">暂无符合条件的比赛。{% if not request.training_read_only %}首次使用可以刷新目录。{% endif %}</p>{% endif %}
   {% include 'training/pagination.html' %}
 </section>
 {% else %}
@@ -71,7 +71,7 @@
     </div>
     {% endfor %}
   </section>
-  {% empty %}<p class="empty">{% if phase == 'attended' %}暂无符合条件的参赛记录。可同步比赛进度或核验单场比赛。{% else %}暂无符合条件的公开比赛。{% endif %}</p>{% endfor %}
+  {% empty %}<p class="empty">{% if phase == 'attended' %}暂无符合条件的参赛记录。{% if not request.training_read_only %}可同步比赛进度或核验单场比赛。{% endif %}{% else %}暂无符合条件的公开比赛。{% endif %}</p>{% endfor %}
   {% include 'training/pagination.html' %}
 </section>
 {% endif %}

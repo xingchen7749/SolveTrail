@@ -16,11 +16,12 @@
             {% for item in group.accounts %}
               <div class="account-row">
                 <span class="account-row-name">{{ item.account.handle }}</span>
-                <button type="button" class="account-edit-button" data-edit-account="{{ item.account.pk }}">修改</button>
+                <button type="button" class="account-edit-button" data-edit-account="{{ item.account.pk }}">{% if request.training_read_only %}查看详情{% else %}修改{% endif %}</button>
               </div>
             {% endfor %}
           </div>
         {% endif %}
+        {% if not request.training_read_only %}
         <div class="account-tools">
           <button type="button" class="account-add-button" data-add-account="{{ group.platform }}">＋ 添加账号</button>
           <button type="button" class="quiet account-guide-toggle" aria-expanded="false" aria-controls="guide-{{ group.platform }}">填写指南</button>
@@ -57,15 +58,17 @@
             </div>
           </form>
         </dialog>
+        {% endif %}
         {% for item in group.accounts %}
           <dialog class="account-edit-dialog" data-account="{{ item.account.pk }}" {% if item.open %}open data-open{% endif %}>
             {% include 'training/sync_card.html' with manage_session=True %}
             <div class="account-dialog-actions account-edit-footer">
-              <button type="button" class="quiet danger" data-delete-account aria-haspopup="dialog"
-                      aria-controls="delete-account-{{ item.account.pk }}">删除账号</button>
+              {% if not request.training_read_only %}<button type="button" class="quiet danger" data-delete-account aria-haspopup="dialog"
+                      aria-controls="delete-account-{{ item.account.pk }}">删除账号</button>{% endif %}
               <button type="button" class="quiet" data-close>关闭</button>
             </div>
           </dialog>
+          {% if not request.training_read_only %}
           <dialog class="account-dialog" id="delete-account-{{ item.account.pk }}" aria-labelledby="delete-title-{{ item.account.pk }}">
             <h3 class="account-dialog-title" id="delete-title-{{ item.account.pk }}">确认删除账号？</h3>
             <p class="account-dialog-guide">将从 SolveTrail 删除 <strong>{{ group.name }} · {{ item.account.handle }}</strong> 及其 {{ item.account.record_count }} 条提交，同时清除该账号的凭据和私人比赛资料。个人过题统计将按剩余提交重新计算。此操作无法撤销。</p>
@@ -76,6 +79,7 @@
               <button type="submit" class="danger">确认删除</button>
             </form>
           </dialog>
+          {% endif %}
         {% endfor %}
       </section>
     {% endfor %}

@@ -1,0 +1,19 @@
+{% extends console_layout|default:"training/base.html" %}
+{% block title %}{{ title }} · SolveTrail{% endblock %}
+{% block content %}
+<div data-console-pane="detail">
+<a class="console-back" href="{{ back_url }}">← 返回编辑</a>
+<header class="page-head"><h1>{{ title }}</h1></header>
+<section class="panel console-form">
+  <h2>确认删除范围</h2>
+  {% for label, count in impact.items %}<p>{{ label }}：{{ count }}</p>{% endfor %}
+  {% if sources %}<ul>{% for name, count in sources %}<li>{{ name }} · {{ count }} 条提交</li>{% endfor %}</ul>
+  <p>同时删除这些平台账号保存的凭据和比赛资料。</p>{% endif %}
+  {% if error %}<p role="alert" class="error-text">{{ error }}</p>{% endif %}
+  <form method="post" action="{{ request.path }}" class="actions">{% csrf_token %}
+    <input type="hidden" name="confirmation" value="{{ confirmation }}">
+    <button type="submit" class="danger">确认删除</button><a class="button" href="{{ back_url }}">取消</a>
+  </form>
+</section>
+</div>
+{% endblock %}

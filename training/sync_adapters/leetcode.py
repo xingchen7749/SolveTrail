@@ -1,7 +1,10 @@
+import re
 from urllib.parse import urljoin
 
 from ..models import Platform
-from .common import SyncError, dated_pages, nested, positive_id, rating_summary, response_rows, submission
+from .common import (
+    SyncError, contest_event, dated_pages, nested, positive_id, rating_event, rating_summary, response_rows, submission,
+)
 from .transport import LEETCODE, LEETCODE_GLOBAL
 
 LEETCODE_PAGE_SIZE = 40
@@ -78,7 +81,25 @@ def ranking_history(request, platform, handle):
     return response_rows(nested(data, "data", "userContestRankingHistory"))
 
 
+def weekly_contest_slug(title):
+    match = re.fullmatch(r"(Biweekly|Weekly) Contest (\d+)", title.strip(), re.I)
+    if match:
+        return f"{match[1].lower()}-contest-{match[2]}"
+    match = re.fullmatch(r"第\s*(\d+)\s*场\s*(双周赛|周赛)", title.strip())
+    if match:
+        return ("biweekly" if match[2] == "双周赛" else "weekly") + "-contest-" + match[1]
+    return ""
+
+
 def leetcode_rating(request, platform, handle):
     rows = ranking_history(request, platform, handle)
-    return rating_summary((r["contest"]["startTime"], r["contest"]["title"], r["rating"])
-                          for r in rows if r["attended"] is True)
+    rated, other = [], []
+    for row in rows:
+        if row["attended"] is True:
+            contest = row["contest"]
+            key = weekly_contest_slug(contest["title"])
+            if row["rating"] is None:
+                other.append({**contest_event(contest["startTime"], contest["title"], key), "status": "暂无评分"})
+            else:
+                rated.append(rating_event(contest["startTime"], contest["title"], row["rating"], key))
+    return {**rating_summary(rated), "other": other}

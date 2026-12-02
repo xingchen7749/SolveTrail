@@ -3,6 +3,12 @@ from django.db import models
 from django.db.models import Q
 
 
+class AdminMemberLink(models.Model):
+    administrator = models.OneToOneField(settings.AUTH_USER_MODEL, primary_key=True, on_delete=models.CASCADE,
+                                        related_name="+")
+    member = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+
+
 class Platform(models.TextChoices):
     CODEFORCES = "codeforces", "Codeforces"
     ATCODER = "atcoder", "AtCoder"

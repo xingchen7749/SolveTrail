@@ -274,7 +274,7 @@ class ContestCenterTests(TestCase):
         page = self.client.get(self.tracker, {"kind": "icpc", "category": "省赛"})
         self.assertContains(page, "Henan Collegiate")
         self.assertContains(page, "XCPCIO")
-        self.assertContains(page, ">银<")
+        self.assertContains(page, 'class="center-rating">银</small>')
         self.assertContains(page, 'href="https://qoj.ac/problem/62"')
         self.assertEqual(CatalogJob.objects.get().status, SyncJob.Status.SUCCESS)
 
@@ -301,7 +301,9 @@ class ContestCenterTests(TestCase):
         self.assertEqual(Contest.objects.get(key="845").tracker_labels, ["A", "B1"])
         self.assertFalse(Problem.objects.filter(platform=Platform.QOJ).exists())
         page = self.client.get(self.tracker, {"kind": "icpc", "category": "ICPC"})
-        self.assertContains(page, "需登录查看详情", count=2)
+        self.assertContains(page, 'class="center-task is-locked"', count=2)
+        self.assertContains(page, 'class="center-rating">—</small>', count=2)
+        self.assertNotContains(page, "需登录查看详情")
         self.assertEqual((page.context["total_tasks"], page.context["total_solved"], page.context["completed"]),
                          (2, 0, 0))
 
@@ -347,12 +349,14 @@ class ContestCenterTests(TestCase):
         params = {"kind": "icpc"}
         page = self.client.get(self.tracker, {**params, "account": account.pk})
         self.assertContains(page, "已保存的题目，已 AC")
-        self.assertContains(page, "需登录查看详情", count=1)
+        self.assertContains(page, 'class="center-task is-locked"', count=1)
+        self.assertContains(page, 'class="center-rating">—</small>', count=2)
+        self.assertNotContains(page, "需登录查看详情")
         self.assertEqual((page.context["total_tasks"], page.context["total_solved"], page.context["completed"]),
                          (2, 1, 0))
         self.client.force_login(self.other)
         page = self.client.get(self.tracker, params)
-        self.assertContains(page, "需登录查看详情", count=2)
+        self.assertContains(page, 'class="center-task is-locked"', count=2)
         self.assertNotContains(page, "/problem/62")
         self.assertNotContains(page, "已保存的题目")
         self.assertNotContains(self.client.get(self.status, {"kind": "icpc"}), job.error)
@@ -389,7 +393,9 @@ class ContestCenterTests(TestCase):
         page = self.client.get(self.tracker, {"kind": "atcoder", "q": "same task"})
         self.assertEqual(page.context["total_solved"], 2)
         self.assertContains(page, "AtCoder Problems")
-        self.assertContains(page, 'aria-label="C Same task，已 AC"')
+        self.assertContains(page, 'aria-label="C Same task，已 AC，难度 1200"')
+        self.assertContains(page, 'class="center-rating">1200</small>')
+        self.assertNotContains(page, 'class="center-rating-source"')
         self.assertContains(page, "https://atcoder.jp/contests/adt142/tasks/abc142_a")
         self.assertEqual(Problem.objects.filter(platform=platform).count(), 1)
 
@@ -413,7 +419,7 @@ class ContestCenterTests(TestCase):
             archive_synced_entry(self.owner, build_entry(platform=platform, key="91:A", handle=handle))
         page = self.client.get(self.tracker, {"kind": "codeforces", "account": account_one.pk,
                                               "category": "Div. 2"})
-        self.assertContains(page, 'aria-label="B Shared，已 AC"')
+        self.assertContains(page, 'aria-label="B Shared，已 AC，难度 1900"')
         self.assertEqual(page.context["total_solved"], 1)
         self.assertEqual(ContestProblem.objects.count(), 3)
 

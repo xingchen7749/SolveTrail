@@ -13,7 +13,7 @@ from django.views.decorators.debug import sensitive_variables
 from ..archive import build_entry
 from ..models import Platform
 from ..platforms import InputError
-from .common import SyncError, dated_pages, rating_summary
+from .common import SyncError, dated_pages, rating_event, rating_summary
 from .transport import NoRedirect
 
 PAGE_SIZE = 500
@@ -127,7 +127,8 @@ def codeforces_rating(request, handle):
     if len(users) != 1 or users[0]["handle"].casefold() != handle.casefold():
         raise SyncError("Codeforces 返回的用户名与绑定账号不一致。")
     rows = read("user.rating", handle=handle)
-    summary = rating_summary((r["ratingUpdateTimeSeconds"], r["contestName"], r["newRating"]) for r in rows)
+    summary = rating_summary(rating_event(r["ratingUpdateTimeSeconds"], r["contestName"], r["newRating"],
+                                          r.get("contestId"), r.get("oldRating")) for r in rows)
     user = users[0]
     for field, key in (("rating", "rating"), ("maxRating", "max_rating")):
         if field in user:

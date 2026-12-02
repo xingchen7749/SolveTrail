@@ -1,0 +1,24 @@
+{% extends console_layout|default:"training/base.html" %}
+{% block title %}{{ title }} · SolveTrail{% endblock %}
+{% block content %}
+<div data-console-pane="list" data-total="{{ total|default_if_none:'' }}">
+<a class="console-back" href="{% url 'admin-console' %}">← 管理员控制台</a>
+<header class="page-head"><h1>{{ title }}</h1><a class="button primary" href="{{ add_url }}">{% if user_list %}新建用户{% else %}新建权限组{% endif %}</a></header>
+<section class="panel">
+    <form class="console-search" method="get" role="search">
+      <input type="search" name="q" value="{{ query }}" aria-label="{% if user_list %}搜索用户{% else %}搜索权限组{% endif %}" placeholder="{% if user_list %}搜索用户名、姓名或邮箱{% else %}搜索权限组名称{% endif %}">
+      <button type="submit">搜索</button>
+    </form>
+  <div class="table-wrap"><table>
+    <thead><tr>{% if user_list %}<th>用户名</th><th>身份</th><th>状态</th>{% else %}<th>权限组名称</th><th>成员数</th>{% endif %}</tr></thead>
+    <tbody>{% for item in page_obj %}
+      <tr><td><a data-select href="{% url edit_route item.pk %}">{{ item }}</a></td>
+        {% if user_list %}<td>{% if item.is_superuser %}管理员{% else %}普通用户{% endif %}</td><td>{{ item.is_active|yesno:"已启用,已停用" }}</td>
+        {% else %}<td>{{ item.member_count }}</td>{% endif %}
+      </tr>
+    {% empty %}<tr><td colspan="{% if user_list %}3{% else %}2{% endif %}" class="empty">{% if user_list %}没有匹配的用户{% else %}暂无权限组{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% include 'training/pagination.html' %}
+</section>
+</div>
+{% endblock %}

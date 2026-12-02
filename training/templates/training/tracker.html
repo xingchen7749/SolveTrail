@@ -7,12 +7,14 @@
     <nav class="center-filters" aria-label="补题平台">
       {% for key, label in trackers %}<a class="button" href="?kind={{ key }}"{% if key == kind %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
     </nav>
+    {% if not request.training_read_only %}
     <form class="actions center-job-actions" method="post" action="{% url 'contest-center-action' %}">{% csrf_token %}
       <input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="account" value="{{ account }}">
       <input type="hidden" name="category" value="{{ category }}"><input type="hidden" name="q" value="{{ q }}">
       <button class="primary" name="action" value="tracker"{% if directory_busy %} disabled{% endif %}>{% if directory_busy %}目录更新中…{% else %}刷新目录{% endif %}</button>
       <button name="action" value="sync"{% if not accounts or sync_busy %} disabled{% endif %}>{% if sync_busy %}账号同步中…{% else %}同步账号{% endif %}</button>
     </form>
+    {% endif %}
   </div>
   <div class="center-overview">
   <div data-center-summary>{% include 'training/contest_center_summary.html' %}</div>

@@ -118,17 +118,27 @@ def dated_pages(read, parse, checkpoint, cutoff, **pagination):
         yield page
 
 
+def contest_event(when, name, key=None):
+    if not isinstance(name, str) or not name.strip():
+        raise SyncError("平台比赛资料格式有变化。")
+    return {"time": int(timestamp(when).timestamp()), "name": name, "key": str(key or "")}
+
+
+def rating_event(when, name, rating, key=None, previous=None):
+    if isinstance(rating, bool):
+        raise SyncError("平台比赛资料格式有变化。")
+    event = contest_event(when, name, key)
+    event["rating"] = round(float(rating))
+    if previous is not None:
+        event["previous"] = round(float(previous))
+    return event
+
+
 def rating_summary(events):
-    """Summarize (timestamp, contest name, resulting rating) in newest-first order."""
-    history = []
-    for when, name, rating in events:
-        if not isinstance(name, str) or not name.strip() or isinstance(rating, bool):
-            raise SyncError("平台比赛资料格式有变化。")
-        history.append((timestamp(when), name, round(float(rating))))
-    history.sort(key=lambda row: row[0], reverse=True)
+    history = sorted(events, key=lambda event: event["time"], reverse=True)
     return {
-        "rating": history[0][2] if history else None,
-        "max_rating": max((rating for _, _, rating in history), default=None),
+        "rating": history[0]["rating"] if history else None,
+        "max_rating": max((row["rating"] for row in history), default=None),
         "contests": len(history),
-        "history": [{"name": name, "rating": rating} for _, name, rating in history[:20]],
+        "history": history,
     }

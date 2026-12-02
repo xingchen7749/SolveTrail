@@ -1,5 +1,4 @@
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.db.models import Count
 from django.db.models.functions import Coalesce
@@ -7,7 +6,6 @@ from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
-from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_POST
 
@@ -17,6 +15,7 @@ from ..credentials import (
 )
 from ..forms import AccountForm
 from ..models import CatalogJob, Platform, PlatformAccount, Record, SyncJob
+from .common import training_view
 from ..platforms import InputError
 from ..sync import (
     ACTIVE, RATING_READERS, SOURCE_LABELS, SYNC_PLATFORMS, enqueue, sync_available, uses_leetcode_public_feed,
@@ -95,7 +94,7 @@ def account_rows(owner, *, sync_only=False):
 
 
 @sensitive_post_parameters()
-@login_required
+@training_view
 def accounts(request):
     form = AccountForm(request.POST if request.method == "POST" else None)
     if form.is_valid():
@@ -119,8 +118,8 @@ def accounts(request):
             "credential_fields": credential_fields(platform),
             "accounts": [], "form": form if form.is_bound and form.data.get("platform") == platform else None,
         }
-    counts = dict(solved_counts(request.user))
-    rows = account_rows(request.user)
+    counts = dict(solved_counts(request.training_owner))
+    rows = account_rows(request.training_owner)
     manage_pk = request.GET.get("manage")
     for item in rows:
         account = item["account"]
@@ -133,17 +132,23 @@ def accounts(request):
     })
 
 
-@login_required
+def has_running_jobs(*job_sets):
+    # Workers claim queued rows independently of the account lock.
+    for jobs in job_sets:
+        statuses = jobs.select_for_update().filter(status__in=ACTIVE).order_by("pk").values_list("status", flat=True)
+        if SyncJob.Status.RUNNING in list(statuses):
+            return True
+    return False
+
+
+@training_view
 @require_POST
 @transaction.atomic
 def delete_account(request, pk):
     account = get_object_or_404(PlatformAccount.objects.select_for_update(), owner=request.user, pk=pk)
-    # Workers claim queued rows independently of the account lock.
-    for jobs in (account.jobs, CatalogJob.objects.filter(account=account)):
-        statuses = jobs.select_for_update().filter(status__in=ACTIVE).order_by("pk").values_list("status", flat=True)
-        if SyncJob.Status.RUNNING in list(statuses):
-            messages.error(request, f"{account} 有任务正在执行，请在任务结束后再删除。")
-            return redirect("accounts")
+    if has_running_jobs(account.jobs, CatalogJob.objects.filter(account=account)):
+        messages.error(request, f"{account} 有任务正在执行，请在任务结束后再删除。")
+        return redirect("accounts")
     records = Record.objects.filter(owner=request.user, account=account)
     if request.POST.get("record_count") != str(records.count()):
         messages.error(request, "请重新打开「修改」，核对最新的提交条数后再确认删除。")
@@ -154,7 +159,7 @@ def delete_account(request, pk):
     return redirect("accounts")
 
 
-@login_required
+@training_view
 @require_POST
 def start_sync(request, pk):
     account = get_object_or_404(PlatformAccount, owner=request.user, platform__in=SYNC_PLATFORMS, pk=pk)
@@ -168,7 +173,7 @@ def start_sync(request, pk):
 
 
 @sensitive_post_parameters()
-@login_required
+@training_view
 @require_POST
 @transaction.atomic
 def account_session(request, pk):
@@ -198,11 +203,10 @@ def account_session(request, pk):
     return redirect(reverse("accounts") + f"?manage={pk}")
 
 
-@never_cache
-@login_required
+@training_view
 @require_GET
 def sync_status(request, pk):
-    account = get_object_or_404(PlatformAccount, owner=request.user, platform__in=SYNC_PLATFORMS, pk=pk)
+    account = get_object_or_404(PlatformAccount, owner=request.training_owner, platform__in=SYNC_PLATFORMS, pk=pk)
     job = visible_job(account)
     available = sync_available(account)
     if job is None:
@@ -210,7 +214,7 @@ def sync_status(request, pk):
     stats = {}
     if request.GET.get("stats") == "1" and job.status not in ACTIVE:
         item = {"account": account, "rated": account.platform in RATING_READERS,
-                "solved": dict(solved_counts(request.user).filter(account_id=pk)).get(pk, 0)}
+                "solved": dict(solved_counts(request.training_owner).filter(account_id=pk)).get(pk, 0)}
         stats["stats_html"] = render_to_string("training/account_stats.html", {"item": item})
     return JsonResponse({
         **stats, "status": job.status, "label": "等待自动重试" if job.next_attempt_at else job.get_status_display(),

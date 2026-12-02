@@ -12,12 +12,15 @@
   {% with current=request.resolver_match.url_name %}
   <aside class="rail">
     <a class="brand" href="{% url 'dashboard' %}"><span class="brand-mark" aria-hidden="true">↗</span>SolveTrail</a>
-    <nav aria-label="主导航">
+    <nav aria-label="主导航"{% if user.is_superuser %} class="with-console"{% endif %}>
       <a href="{% url 'dashboard' %}" {% if current == 'dashboard' %}aria-current="page"{% endif %}><span aria-hidden="true">◫</span>训练总览</a>
       <a href="{% url 'records' %}" {% if current == 'records' or current == 'problem' %}aria-current="page"{% endif %}><span aria-hidden="true">≡</span>过题记录</a>
       <a href="{% url 'contest-center' %}" {% if current == 'contest-center' %}aria-current="page"{% endif %}><span aria-hidden="true">▦</span>赛事日程</a>
       <a href="{% url 'tracker' %}" {% if current == 'tracker' %}aria-current="page"{% endif %}><span aria-hidden="true">▥</span>补题 Tracker</a>
       <a href="{% url 'accounts' %}" {% if current == 'accounts' %}aria-current="page"{% endif %}><span aria-hidden="true">@</span>平台账号</a>
+      {% if user.is_superuser %}
+        <a class="console-link" href="{% url 'admin-console' %}" {% if current == 'admin-console' %}aria-current="page"{% elif current|slice:":6" == 'admin-' %}aria-current="location"{% endif %}><span aria-hidden="true">⚙</span>管理员控制台</a>
+      {% endif %}
     </nav>
     <div class="rail-footer">
       <span class="username" title="{{ user.get_username }}">{{ user.get_username }}</span>
@@ -27,6 +30,7 @@
   {% endwith %}
 {% endif %}
 <main class="main" id="main">
+  {% if request.training_read_only %}<p class="message" role="status">正在查看：{{ request.training_owner.get_username }} · 只读</p>{% endif %}
   {% for message in messages %}<div class="message {{ message.tags }}" role="status">{{ message }}</div>{% endfor %}
   {% block content %}{% endblock %}
 </main>

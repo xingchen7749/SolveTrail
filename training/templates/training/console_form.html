@@ -1,0 +1,15 @@
+{% extends console_layout|default:"training/base.html" %}
+{% block title %}{{ title }} · SolveTrail{% endblock %}
+{% block content %}
+<div data-console-pane="detail">
+<a class="console-back" href="{{ back_url }}">← {{ back_label }}</a>
+<header class="page-head"><h1>{{ title }}</h1></header>
+<form class="panel form-stack console-form" method="post" action="{{ request.path }}">
+  {% csrf_token %}{{ form.as_div }}
+  <div class="actions"><button type="submit" class="primary">保存</button>
+    {% if target_user %}<a class="button" href="{% url 'admin-user-password' target_user.pk %}">修改密码</a>{% endif %}
+    {% if delete_url %}<a class="button danger" href="{{ delete_url }}">删除</a>{% endif %}
+  </div>
+</form>
+</div>
+{% endblock %}

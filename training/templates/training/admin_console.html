@@ -1,0 +1,66 @@
+{% extends 'training/base.html' %}
+{% load static %}
+{% block title %}管理员控制台 · SolveTrail{% endblock %}
+{% block content %}
+<header class="page-head workbench-heading">
+  <h1>管理员控制台</h1><a class="button" href="?section={{ section }}">刷新工作台</a>
+</header>
+<nav class="workbench-nav" aria-label="工作台栏目">
+  <a href="?section=users"{% if section == 'users' %} aria-current="page"{% endif %}><span aria-hidden="true">♙</span>站内账号</a>
+  <a href="?section=groups"{% if section == 'groups' %} aria-current="page"{% endif %}><span aria-hidden="true">▦</span>权限组</a>
+  <a href="?section=activity"{% if section == 'activity' %} aria-current="page"{% endif %}><span aria-hidden="true">≡</span>操作记录</a>
+</nav>
+<section class="panel workbench-panel">
+  {% if section == 'activity' %}
+  <header><h2>我的最近管理操作</h2><small>最近 10 条</small></header>
+  {% if entries %}
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>时间</th><th>操作</th><th>对象名称</th></tr></thead>
+        <tbody>
+          {% for entry in entries %}
+            <tr><td class="nowrap">{{ entry.action_time|date:"Y-m-d H:i" }}</td><td>{% if entry.change_message == '修改密码' or entry.change_message == '关联成员' or entry.change_message == '解除成员关联' %}{{ entry.change_message }}{% else %}{{ entry.get_action_flag_display }}{% endif %}</td><td>{{ entry.object_repr }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="empty">暂无管理操作</p>
+  {% endif %}
+  {% elif section == 'groups' %}
+  <header><h2>权限组管理</h2><small><b data-count>{{ group_count }}</b> 个权限组</small></header>
+  <a class="button primary" data-console-open="权限组管理" href="{% url 'admin-groups' %}">管理权限组</a>
+  {% else %}
+  <header><h2>站内账号管理</h2><small><b data-count>{{ user_count }}</b> 个账号</small></header>
+  <a class="button primary" data-console-open="站内账号管理" href="{% url 'admin-users' %}">管理全部账号</a>
+  {% endif %}
+</section>
+{% if section == 'users' %}
+<section class="panel section-gap">
+  <h2>关联成员</h2>
+  <form class="filters" method="post" action="{% url 'admin-member-link' %}">{% csrf_token %}
+    <label>只读查看训练资料<select name="member">
+      <option value="">不关联，使用自己的训练页</option>
+      {% for member in members %}<option value="{{ member.pk }}"{% if member.pk == linked_member_id %} selected{% endif %}>{{ member.get_username }}</option>{% endfor %}
+    </select></label>
+    <button type="submit">保存关联</button>
+  </form>
+</section>
+{% endif %}
+{% if section != 'activity' %}
+<dialog class="console-dialog" aria-labelledby="console-dialog-title">
+  <header class="console-dialog-head">
+    <h2 id="console-dialog-title"></h2><button data-close type="button">关闭</button>
+  </header>
+  <p class="console-status" role="status" aria-live="polite"></p>
+  <div class="console-columns">
+    <section class="console-master" aria-label="管理列表"></section>
+    <section class="console-detail" aria-label="管理详情">
+      <button class="console-return" type="button">← 返回列表</button>
+      <div data-detail></div>
+    </section>
+  </div>
+</dialog>
+<script src="{% static 'training/admin_console.js' %}" defer></script>
+{% endif %}
+{% endblock %}

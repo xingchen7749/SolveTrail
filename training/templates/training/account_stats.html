@@ -9,9 +9,11 @@
 {% if item.account.rating.updated_at %}
   <p class="account-extra">{% if profile.rank %}<strong>{{ profile.rank }}</strong>{% endif %}{{ profile.contests }} 场 Rated 比赛</p>
   {% if profile.history %}
-    <details class="account-history"><summary>最近比赛 Rating <span>{{ profile.history|length }} 场</span></summary>
-      <ol>{% for row in profile.history %}<li><span>{{ row.name }}</span><strong>{{ row.rating|floatformat:"0g" }}</strong></li>{% endfor %}</ol>
+    {% with recent=profile.history|slice:":20" %}
+    <details class="account-history"><summary>最近比赛 Rating <span>{{ recent|length }} 场</span></summary>
+      <ol>{% for row in recent %}<li><span>{{ row.name }}</span><strong>{{ row.rating|floatformat:"0g" }}</strong></li>{% endfor %}</ol>
     </details>
+    {% endwith %}
   {% endif %}
   <small>比赛资料更新于 <time datetime="{{ item.account.rating.updated_at|date:'c' }}">{{ item.account.rating.updated_at|date:"Y-m-d H:i" }}</time></small>
 {% endif %}

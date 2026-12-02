@@ -1,18 +1,24 @@
 import re
+from io import StringIO
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from threading import Barrier
 from unittest.mock import Mock, patch
 
+from django.contrib.admin.models import ADDITION, LogEntry
 from django.contrib.auth import get_user_model
-from django.db import connections, transaction
+from django.contrib.auth.models import Group, Permission
+from django.contrib.contenttypes.models import ContentType
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from django.db import IntegrityError, connection, connections, transaction
 from django.test import Client, SimpleTestCase, TestCase, TransactionTestCase
 from django.urls import reverse
 from django.utils import timezone
 
 from .archive import archive_entry, build_entry, lock_owner
 from .forms import RegisterForm
-from .models import CatalogProblem, Platform, PlatformAccount, Problem, Record, SyncJob
+from .models import AdminMemberLink, CatalogJob, CatalogProblem, Platform, PlatformAccount, Problem, Record, SyncJob
 from .platforms import InputError, from_url, resolve_problem
 from .sync import claim_next, enqueue, expire_stale_jobs, run_job
 from .sync_adapters.codeforces import CodeforcesClient
@@ -152,6 +158,407 @@ class RegistrationTests(TestCase):
         self.assertFalse(get_user_model().objects.exists())
 
 
+class UserAdminTests(TestCase):
+    def test_bootstrap_admin_can_log_in_and_keeps_changed_password(self):
+        users = get_user_model().objects
+        call_command("init_local_admin", stdout=StringIO())
+        call_command("init_local_admin", stdout=StringIO())
+        self.assertEqual(users.filter(is_superuser=True).count(), 1)
+        admin = users.get(username="admin")
+        self.assertRedirects(self.client.post(reverse("login"), {
+            "username": "admin", "password": "admin123", "next": reverse("dashboard"),
+        }), reverse("dashboard"))
+        for model in ("user", "group"):
+            self.assertEqual(self.client.get(reverse(f"admin-{model}s")).status_code, 200)
+
+        change = reverse("admin-user-edit", args=[admin.pk])
+        self.assertRedirects(self.client.post(change, {
+            "username": "owner",
+        }), reverse("admin-users"))
+        password_url = reverse("admin-user-password", args=[admin.pk])
+        self.assertNotIn("usable_password", self.client.get(password_url).context["form"].fields)
+        self.assertEqual(self.client.post(password_url, {
+            "usable_password": "false", "unset-password": "1",
+        }).status_code, 200)
+        admin.refresh_from_db()
+        self.assertTrue(admin.check_password("admin123"))
+        self.assertRedirects(self.client.post(password_url, {
+            "new_password1": "Changed-example!257", "new_password2": "Changed-example!257",
+        }), change)
+        self.assertEqual(self.client.get(reverse("admin-console")).status_code, 200)
+        call_command("init_local_admin", stdout=StringIO())
+        admin.refresh_from_db()
+        self.assertEqual(admin.username, "owner")
+        self.assertFalse(users.filter(username="admin").exists())
+        self.assertEqual(users.filter(is_superuser=True).count(), 1)
+        self.client.logout()
+        self.assertFalse(self.client.login(username="admin", password="admin123"))
+        self.assertFalse(self.client.login(username="owner", password="admin123"))
+        self.assertTrue(self.client.login(username="owner", password="Changed-example!257"))
+        self.assertEqual(self.client.get(reverse("admin-console")).status_code, 200)
+
+    def test_bootstrap_skips_existing_superuser(self):
+        users = get_user_model().objects
+        users.create_superuser("site-owner")
+        call_command("init_local_admin", stdout=StringIO())
+        self.assertFalse(users.filter(username="admin").exists())
+
+    def test_bootstrap_stops_on_conflicting_user(self):
+        user = get_user_model().objects.create_user("admin", password="Existing-example!257")
+        with self.assertRaisesMessage(CommandError, "admin 已被普通账号占用"):
+            call_command("init_local_admin")
+        user.refresh_from_db()
+        self.assertFalse(user.is_superuser)
+        self.assertFalse(user.is_staff)
+        self.assertTrue(user.check_password("Existing-example!257"))
+
+    def test_database_protects_single_admin_for_commands_and_bulk_writes(self):
+        users = get_user_model().objects
+        admin = users.create_superuser("owner")
+        regular = users.create_user("regular")
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            call_command("createsuperuser", username="another", email="", interactive=False, verbosity=0)
+        for pk, changes in (
+            (regular.pk, {"is_staff": True}),
+            (regular.pk, {"is_superuser": True, "is_staff": True}),
+            (admin.pk, {"is_staff": False, "is_superuser": False}),
+            (admin.pk, {"is_active": False}),
+        ):
+            with self.subTest(changes=changes), self.assertRaises(IntegrityError), transaction.atomic():
+                users.filter(pk=pk).update(**changes)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            users.all().delete()
+        with self.assertRaises(IntegrityError), transaction.atomic(), connection.cursor() as cursor:
+            cursor.execute("TRUNCATE auth_user CASCADE")
+        self.assertEqual(users.count(), 2)
+        self.assertEqual(users.get(is_superuser=True).pk, admin.pk)
+
+    def test_admin_cannot_delete_owner_or_grant_privileges_through_forms(self):
+        users = get_user_model().objects
+        owner = users.create_superuser("owner")
+        regular = users.create_user("regular")
+        self.client.force_login(owner)
+        for user in (owner, regular):
+            change = reverse("admin-user-edit", args=[user.pk])
+            form = self.client.get(change).context["form"]
+            self.assertNotIn("is_staff", form.fields)
+            self.assertNotIn("is_superuser", form.fields)
+            self.assertEqual("is_active" in form.fields, user == regular)
+        self.assertEqual(self.client.post(change, {
+            "username": regular.username, "is_staff": "on", "is_superuser": "on", "is_active": "on",
+        }).status_code, 302)
+        self.assertEqual(self.client.post(reverse("admin-user-delete", args=[owner.pk]), {
+            "post": "yes",
+        }).status_code, 403)
+        self.assertEqual(self.client.post(reverse("admin-users"), {
+            "action": "delete_selected", "_selected_action": [owner.pk, regular.pk], "post": "yes",
+        }).status_code, 405)
+        regular.refresh_from_db()
+        self.assertFalse(regular.is_staff or regular.is_superuser)
+        self.assertEqual(users.get(is_superuser=True).pk, owner.pk)
+
+    def test_user_management_requires_owner(self):
+        url = reverse("admin-users")
+        login = f"{reverse('login')}?next={url}"
+        self.assertRedirects(self.client.get(url), login)
+        self.client.force_login(get_user_model().objects.create_user("trainee"))
+        self.assertEqual(self.client.get(url).status_code, 403)
+
+    def test_admin_can_manage_login_and_preserve_training_records(self):
+        users = get_user_model().objects
+        admin = users.create_superuser("site-owner", password="Example-only-owner!384")
+        self.assertRedirects(self.client.post(reverse("login"), {
+            "username": admin.username, "password": "Example-only-owner!384",
+            "next": reverse("dashboard"),
+        }), reverse("dashboard"))
+        password = "Example-only-passphrase!237"
+        self.assertEqual(self.client.post(reverse("admin-user-add"), {
+            "username": "trainee",
+            "password1": password, "password2": password,
+        }).status_code, 302)
+        trainee = users.get(username="trainee")
+        self.assertFalse(trainee.is_staff)
+        self.assertFalse(trainee.is_superuser)
+        learner = Client()
+        self.assertTrue(learner.login(username=trainee.username, password=password))
+        record, _ = archive_synced_entry(trainee, build_entry(platform="qoj", key="23602"))
+        detail = reverse("problem", args=[record.problem_id])
+        self.assertEqual(self.client.get(detail).status_code, 404)
+
+        new_password = "Replacement-example!583"
+        change = reverse("admin-user-edit", args=[trainee.pk])
+        self.assertRedirects(self.client.post(reverse("admin-user-password", args=[trainee.pk]), {
+            "new_password1": new_password, "new_password2": new_password,
+        }), change)
+        self.assertFalse(learner.login(username=trainee.username, password=password))
+        self.assertTrue(learner.login(username=trainee.username, password=new_password))
+
+        fields = {"username": trainee.username}
+        self.assertEqual(self.client.post(change, fields).status_code, 302)
+        self.assertFalse(learner.login(username=trainee.username, password=new_password))
+        self.assertEqual(self.client.post(change, {**fields, "is_active": "on"}).status_code, 302)
+        self.assertTrue(learner.login(username=trainee.username, password=new_password))
+        self.assertEqual(learner.get(detail).status_code, 200)
+
+
+class AdminConsoleTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = get_user_model().objects.create_superuser("owner", password="Example-owner!928")
+
+    def test_login_destinations(self):
+        credentials = {"username": self.owner.username, "password": "Example-owner!928"}
+        self.assertRedirects(self.client.post(reverse("login"), credentials), reverse("dashboard"))
+        for target in ("admin-users", "admin-group-add"):
+            self.client.logout()
+            url = reverse(target)
+            response = self.client.get(url, follow=True)
+            self.assertEqual(response.context["next"], url)
+            self.assertRedirects(self.client.post(reverse("login"), {
+                **credentials, "next": response.context["next"],
+            }), url)
+
+    def test_retired_routes_and_csrf(self):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.owner)
+        for url in ("/admin/", "/admin/login/", "/admin/auth/user/add/", "/admin/auth/group/"):
+            self.assertEqual(client.get(url).status_code, 404)
+            self.assertEqual(client.post(url).status_code, 404)
+        for name in ("admin-group-add", "admin-user-add"):
+            self.assertEqual(client.post(reverse(name), {}).status_code, 403)
+
+    def test_group_membership_permissions_and_delete_confirmation(self):
+        self.client.force_login(self.owner)
+        perm = Permission.objects.get(content_type__app_label="auth", codename="change_user")
+        self.assertRedirects(self.client.post(reverse("admin-group-add"), {
+            "name": "Practice", "permissions": [perm.pk],
+        }), reverse("admin-groups"))
+        group = Group.objects.get(name="Practice")
+        self.assertEqual(list(group.permissions.all()), [perm])
+        trainee = get_user_model().objects.create_user("trainee")
+        self.client.post(reverse("admin-user-edit", args=[trainee.pk]), {
+            "username": trainee.username, "is_active": "on", "groups": [group.pk], "user_permissions": [perm.pk],
+        })
+        self.assertEqual(list(trainee.groups.all()), [group])
+        self.assertEqual(list(trainee.user_permissions.all()), [perm])
+        self.assertRedirects(self.client.post(reverse("admin-group-edit", args=[group.pk]), {
+            "name": "Renamed",
+        }), reverse("admin-groups"))
+        url = reverse("admin-group-delete", args=[group.pk])
+        self.assertEqual(self.client.post(url).status_code, 409)
+        page = self.client.get(url)
+        self.assertContains(page, "移除成员关系：1")
+        self.assertRedirects(self.client.post(url, {"confirmation": page.context["confirmation"]}), reverse("admin-groups"))
+        self.assertFalse(trainee.groups.exists())
+        self.assertEqual(LogEntry.objects.filter(user=self.owner, object_repr="Renamed").count(), 2)
+        self.client.force_login(trainee)
+        for name in ("admin-users", "admin-groups", "admin-user-add", "admin-group-add"):
+            self.assertEqual(self.client.get(reverse(name)).status_code, 403)
+
+    def test_user_delete_previews_records_and_blocks_running_jobs(self):
+        self.client.force_login(self.owner)
+        trainee = get_user_model().objects.create_user("trainee")
+        account = PlatformAccount.objects.create(owner=trainee, platform="qoj", handle="sample", handle_key="sample")
+        record, _ = archive_synced_entry(trainee, build_entry(platform="qoj", key="23602"))
+        record.account = account
+        record.save(update_fields=["account"])
+        url = reverse("admin-user-delete", args=[trainee.pk])
+        initial = self.client.get(url)
+        self.assertContains(initial, "sample · 1 条提交")
+        job = SyncJob.objects.create(account=account, status=SyncJob.Status.RUNNING)
+        stale = self.client.post(url, {"confirmation": initial.context["confirmation"]})
+        self.assertEqual(stale.status_code, 409)
+        data = {"confirmation": stale.context["confirmation"]}
+        self.assertContains(self.client.post(url, data), "任务正在执行", status_code=409)
+        self.assertTrue(Record.objects.filter(pk=record.pk).exists())
+        job.status = SyncJob.Status.SUCCESS
+        job.save(update_fields=["status"])
+        self.assertRedirects(self.client.post(url, data), reverse("admin-users"))
+        self.assertFalse(PlatformAccount.objects.filter(pk=account.pk).exists())
+        self.assertFalse(Record.objects.filter(pk=record.pk).exists())
+        self.assertFalse(get_user_model().objects.filter(pk=trainee.pk).exists())
+        self.assertTrue(LogEntry.objects.filter(object_repr="trainee", action_flag=3).exists())
+
+    def test_dialog_create_edit_filter_delete_and_errors(self):
+        self.client.force_login(self.owner)
+        headers = {"X-SolveTrail-Dialog": "1"}
+        group_list = reverse("admin-groups")
+        get_list = self.client.get(group_list, headers=headers)
+        self.assertContains(get_list, 'data-console-pane="list"')
+        self.assertNotContains(get_list, 'class="rail"')
+        new = self.client.post(reverse("admin-group-add"), {"name": "Practice"}, headers=headers)
+        group = Group.objects.get(name="Practice")
+        edit = reverse("admin-group-edit", args=[group.pk])
+        self.assertRedirects(new, edit, fetch_redirect_response=False)
+        invalid = self.client.post(edit, {"name": ""}, headers=headers)
+        self.assertContains(invalid, 'data-console-pane="detail"')
+        self.assertTrue(invalid.context["form"].errors)
+        self.client.post(edit, {"name": "Renamed"}, headers=headers)
+        filtered = self.client.get(group_list, {"q": "Practice"}, headers=headers)
+        self.assertContains(filtered, 'data-total="1"')
+        self.assertEqual(filtered.context["page_obj"].paginator.count, 0)
+        url = reverse("admin-group-delete", args=[group.pk])
+        stale = self.client.post(url, {}, headers=headers)
+        self.assertContains(stale, "请核对当前删除范围", status_code=409)
+        self.client.post(url, {"confirmation": stale.context["confirmation"]}, headers=headers)
+        self.assertEqual(LogEntry.objects.filter(user=self.owner).count(), 3)
+        self.assertFalse(Group.objects.exists())
+
+    def test_search_user_pagination_preserves_filter(self):
+        users = get_user_model()
+        users.objects.bulk_create([users(username=f"runner{i:02}") for i in range(31)])
+        self.client.force_login(self.owner)
+        url = reverse("admin-users")
+        page = self.client.get(url, {"q": "runner"})
+        self.assertContains(page, "q=runner&amp;page=2")
+        last = self.client.get(url, {"q": "runner", "page": 2}).context["page_obj"]
+        self.assertEqual([row.username for row in last], ["runner30"])
+
+    def test_navigation_and_permissions(self):
+        url = reverse("admin-console")
+        self.assertRedirects(self.client.get(url), f"{reverse('login')}?next={url}")
+        self.client.force_login(get_user_model().objects.create_user("regular"))
+        self.assertNotContains(self.client.get(reverse("dashboard")), "管理员控制台")
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.client.force_login(self.owner)
+        self.assertContains(self.client.get(reverse("dashboard")), f'href="{url}"')
+        page = self.client.get(url)
+        self.assertContains(page, f'href="{url}" aria-current="page"')
+        self.assertContains(page, "管理全部账号")
+        self.assertContains(page, reverse("admin-users"))
+        group_page = self.client.get(url, {"section": "groups"})
+        self.assertContains(group_page, reverse("admin-groups"))
+        self.assertContains(self.client.get(url, {"section": "activity"}), "暂无管理操作")
+        self.assertEqual(self.client.post(url).status_code, 405)
+
+    def test_recent_actions_only_include_own_user_and_group_entries(self):
+        self.client.force_login(self.owner)
+        other = get_user_model().objects.create_user("other")
+        entries = []
+        for index in range(12):
+            model = Group if index % 2 else get_user_model()
+            entry = LogEntry.objects.create(user=self.owner, action_flag=ADDITION,
+                                            content_type=ContentType.objects.get_for_model(model),
+                                            object_repr=f"entry-{index}")
+            entries.append(entry)
+        for actor, model in ((other, Group), (self.owner, Problem)):
+            LogEntry.objects.create(user=actor, action_flag=ADDITION,
+                                    content_type=ContentType.objects.get_for_model(model), object_repr="excluded")
+        page = self.client.get(reverse("admin-console"), {"section": "activity"})
+        self.assertEqual(list(page.context["entries"]), entries[::-1][:10])
+        self.assertContains(page, "entry-11")
+        self.assertNotContains(page, "excluded")
+
+
+class LinkedTrainingTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = get_user_model().objects.create_superuser("administrator")
+        cls.first = get_user_model().objects.create_user("first-member")
+        cls.second = get_user_model().objects.create_user("second-member")
+        cls.accounts = {}
+        cls.problems = {}
+        for index, user in enumerate((cls.admin, cls.first, cls.second), start=1):
+            handle = f"athlete{index}"
+            account = PlatformAccount.objects.create(owner=user, platform="codeforces", handle=handle,
+                                                     handle_key=handle, encrypted_api_credentials="private-value")
+            problem = Problem.objects.create(platform="codeforces", key=f"{index}:A", title=f"Exercise {index}")
+            Record.objects.create(owner=user, problem=problem, account=account, identity="one", verdict="AC",
+                                  submitted_at=timezone.now())
+            cls.accounts[user.pk] = account
+            cls.problems[user.pk] = problem
+        cls.job = CatalogJob.objects.create(owner=cls.first, account=cls.accounts[cls.first.pk], kind="progress",
+                                            platform="codeforces", scope="first-scope")
+
+    def setUp(self):
+        self.client.force_login(self.admin)
+
+    def link(self, member):
+        response = self.client.post(reverse("admin-member-link"), {"member": member.pk if member else ""})
+        self.assertRedirects(response, reverse("admin-console"))
+
+    def test_switch_relogin_and_clear(self):
+        self.link(self.first)
+        self.client.logout()
+        self.client.force_login(self.admin)
+        problem = reverse("problem", args=[self.problems[self.first.pk].pk])
+        catalog_job = reverse("catalog-job-status", args=[self.job.pk])
+        sync_status = reverse("sync-status", args=[self.accounts[self.first.pk].pk])
+        for route in ("dashboard", "records", "accounts", "contest-center", "tracker"):
+            self.assertContains(self.client.get(reverse(route)), "正在查看：first-member · 只读")
+        self.assertContains(self.client.get(reverse("dashboard"), {"fragment": "day-records"}), "Exercise 2")
+        self.assertContains(self.client.get(reverse("records"), {"q": "Exercise", "page": 2}), "Exercise 2")
+        for url in (problem, catalog_job, sync_status):
+            self.assertEqual(self.client.get(url).status_code, 200)
+        self.assertContains(self.client.get(reverse("contest-center-status")), "athlete2")
+        self.link(self.second)
+        for url in (problem, catalog_job, sync_status):
+            self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertNotContains(self.client.get(reverse("contest-center-status")), "athlete2")
+        self.assertContains(self.client.get(reverse("records")), "Exercise 3")
+        self.link(None)
+        self.assertContains(self.client.get(reverse("records")), "Exercise 1")
+        self.assertEqual(list(LogEntry.objects.filter(user=self.admin).order_by("pk").values_list(
+            "object_id", "change_message")), [(str(self.first.pk), "关联成员"), (str(self.second.pk), "关联成员"),
+                                               (str(self.second.pk), "解除成员关联")])
+
+    def test_read_only_pages_and_writes(self):
+        self.link(self.first)
+        account = self.accounts[self.first.pk]
+        for route, controls in (("dashboard", ["data-sync-button"]), ("tracker", ["刷新目录", "同步账号"]),
+                                ("contest-center", ["提交核验", "刷新日程"]),
+                                ("accounts", ["data-add-account", "data-delete-account", 'name="api_secret"'])):
+            page = self.client.get(reverse(route))
+            for control in controls + ["private-value"]:
+                self.assertNotContains(page, control)
+        for name, args, data in (
+            ("accounts", [], {"platform": "codeforces", "handle": "new"}),
+            ("delete-account", [account.pk], {"record_count": 1}),
+            ("account-session", [account.pk], {"action": "clear"}),
+            ("start-sync", [account.pk], {}),
+            ("contest-center-action", [], {"action": "calendar"}),
+        ):
+            self.assertEqual(self.client.post(reverse(name, args=args), data).status_code, 403)
+        self.assertEqual(PlatformAccount.objects.count(), 3)
+        self.assertEqual(Record.objects.count(), 3)
+        self.assertEqual(CatalogJob.objects.count(), 1)
+        self.assertFalse(SyncJob.objects.exists())
+        account.refresh_from_db()
+        self.assertEqual(account.encrypted_api_credentials, "private-value")
+        self.assertNotContains(self.client.get(reverse("sync-status", args=[account.pk])), "private-value")
+        self.client.force_login(self.first)
+        self.assertNotContains(self.client.get(reverse("accounts")), "· 只读")
+        self.assertEqual(self.client.post(reverse("start-sync", args=[account.pk])).status_code, 302)
+        self.assertTrue(SyncJob.objects.filter(account=account).exists())
+
+    def test_member_lifecycle_and_permissions(self):
+        url = reverse("admin-member-link")
+        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client.force_login(self.admin)
+        self.assertEqual(csrf_client.post(url, {"member": self.first.pk}).status_code, 403)
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.assertEqual(self.client.post(url, {}).status_code, 400)
+        self.assertEqual(self.client.post(url, {"member": self.admin.pk}).status_code, 404)
+        self.link(self.first)
+        users = get_user_model().objects.filter(pk=self.first.pk)
+        users.update(username="renamed")
+        self.assertContains(self.client.get(reverse("dashboard")), "正在查看：renamed · 只读")
+        users.update(is_active=False)
+        self.assertEqual(self.client.post(url, {"member": self.first.pk}).status_code, 404)
+        users.update(is_active=True)
+        self.assertFalse(AdminMemberLink.objects.exists())
+        self.assertContains(self.client.get(reverse("records")), "Exercise 1")
+        self.link(self.first)
+        delete = reverse("admin-user-delete", args=[self.first.pk])
+        key = self.client.get(delete).context["confirmation"]
+        self.assertRedirects(self.client.post(delete, {"confirmation": key}), reverse("admin-users"))
+        self.assertFalse(AdminMemberLink.objects.exists())
+        self.client.force_login(self.second)
+        self.assertEqual(self.client.post(url, {"member": self.second.pk}).status_code, 403)
+        self.client.logout()
+        self.assertRedirects(self.client.post(url), reverse("login") + "?next=" + url)
+
+
 class RegistrationConcurrencyTests(TransactionTestCase):
     def test_concurrent_registrations_show_duplicate_username_error(self):
         ready_to_save = Barrier(2, timeout=10)
@@ -202,6 +609,13 @@ class TrainingTests(TestCase):
             with self.subTest(path=path):
                 self.assertEqual(self.client.get(path).status_code, 404)
                 self.assertEqual(self.client.post(path).status_code, 404)
+
+    def test_dashboard_orders_heatmap_records_and_sync_top_to_bottom(self):
+        content = self.client.get(reverse("dashboard")).content.decode()
+        self.assertLess(content.index("平台分布"), content.index('id="rating-title"'))
+        self.assertLess(content.index('id="rating-title"'), content.index("刷题热力图"))
+        self.assertLess(content.index("刷题热力图"), content.index('id="day-records"'))
+        self.assertLess(content.index('id="day-records"'), content.index("平台同步"))
 
     def test_same_problem_multiple_accounts_counts_once_and_filters(self):
         for handle in ["sample", "second"]:
@@ -330,6 +744,8 @@ class TrainingTests(TestCase):
         self.assertEqual(rendered_dates, [day["date"].isoformat().encode() for day in days])
         self.assertContains(response, 'aria-label="2028-02-29 星期二 · AC 0 题 · 归档 0 条"')
         self.assertContains(response, 'data-activity-tooltip aria-hidden="true" hidden')
+        self.assertContains(response, '<form class="activity-scroll" method="get" action="/" data-activity-scroll>')
+        self.assertNotContains(response, 'action="/#day-records"')
 
     @patch("training.views.records.timezone.localdate", return_value=date(2028, 5, 31))
     def test_dashboard_heatmap_restricts_initial_calendar_to_requested_range(self, localdate):

@@ -10,7 +10,7 @@ from .models import Platform
 from .platforms import InputError, resolve_problem
 from .sync_adapters.codeforces import CodeforcesClient
 from .sync_adapters.common import SyncError, nested, response_rows, timestamp
-from .sync_adapters.leetcode import ranking_history
+from .sync_adapters.leetcode import ranking_history, weekly_contest_slug
 from .sync_adapters.nowcoder import nowcoder_data, nowcoder_page_count
 from .sync_adapters.transport import ATCODER, LUOGU, NOWCODER
 
@@ -157,9 +157,14 @@ def leetcode_history(platform, handle, request):
         if not row.get("attended"):
             continue
         title = row["contest"]["title"]
-        match = re.search(r"\d+", title)
-        if match:
-            slug = ("biweekly" if "双周" in title or "biweekly" in title.lower() else "weekly") + "-contest-" + match[0]
+        slug = weekly_contest_slug(title)
+        if not slug:
+            # Older localized titles are candidates until lookup confirms the official start time.
+            match = re.search(r"\d+", title)
+            if match:
+                prefix = "biweekly" if "双周" in title or "biweekly" in title.lower() else "weekly"
+                slug = f"{prefix}-contest-{match[0]}"
+        if slug:
             result[slug] = {"attended": True, "rank": row.get("ranking"), "start": stamp(row["contest"]["startTime"])}
     return result
 

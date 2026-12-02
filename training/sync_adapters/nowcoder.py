@@ -4,7 +4,10 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 from ..models import Platform
 from ..platforms import InputError
-from .common import Page, SyncError, dated_pages, nested, numbered_pages, positive_id, rating_summary, response_rows, submission
+from .common import (
+    Page, SyncError, dated_pages, nested, numbered_pages, positive_id, rating_event, rating_summary, response_rows,
+    submission,
+)
 from .transport import NOWCODER, NOWCODER_COMMUNITY
 
 NOWCODER_PAGE_SIZE = 20
@@ -208,5 +211,6 @@ def nowcoder_rating(request, handle):
         when = row.get("time") or row.get("contestTime") or row["startTime"]
         name = row.get("contestName") or row["name"]
         rating = next((row[k] for k in ("rating", "ratingValue", "newRating") if row.get(k) is not None), None)
-        events[str(row.get("contestId") or row.get("id") or (when, name))] = (when, name, rating)
+        key = row.get("contestId")
+        events[key or row.get("id") or (when, name)] = rating_event(when, name, rating, key, row.get("oldRating"))
     return rating_summary(events.values())

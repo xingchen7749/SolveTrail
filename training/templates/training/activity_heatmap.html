@@ -20,7 +20,7 @@
         <span>多</span>
       </div>
     </div>
-    <form class="activity-scroll" method="get" action="{% url 'dashboard' %}#day-records" data-activity-scroll>
+    <form class="activity-scroll" method="get" action="{% url 'dashboard' %}" data-activity-scroll>
       <input type="hidden" name="range" value="{{ heatmap.selected.months }}">
       <div class="activity-calendar" style="--weeks: {{ heatmap.selected.week_count }}">
         <div class="activity-weekdays" aria-hidden="true">

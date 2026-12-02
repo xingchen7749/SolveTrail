@@ -3,20 +3,18 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import urlencode
 
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
 from django.db.models import Q
 from django.http import Http404, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
-from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
 from .. import calendar_sources, catalog, contest_center, contest_progress, sync, tracker_sources
 from ..contest_sources import contest_url
 from ..models import CatalogJob, ContestCenterSource, ContestParticipation, ContestProblem, Platform, PlatformAccount, Problem, ProblemMetadata, Record
 from ..platforms import InputError
-from .common import is_valid_site_pk, paginate
+from .common import is_valid_site_pk, paginate, training_view
 
 PHASES = (("upcoming", "即将开始"), ("running", "进行中"), ("finished", "最近结束"), ("attended", "已参加"))
 TRACKERS = (("icpc", "ICPC / CCPC"), ("codeforces", "Codeforces"), ("atcoder", "AtCoder"), ("nowcoder", "牛客"))
@@ -72,7 +70,7 @@ def calendar_context(request):
                "next_event": next(iter(upcoming), None), "week_count": sum(
                    item["start"] <= now.timestamp() + 7 * 86400 for item in upcoming),
                "running_count": sum(item["phase"] == "running" for item in events)}
-    rows = ContestParticipation.objects.filter(account__owner=request.user, attended=True)
+    rows = ContestParticipation.objects.filter(account__owner=request.training_owner, attended=True)
     context["has_attended"] = rows.exists()
     if phase == "attended":
         rows = rows.select_related("account").order_by("-ends_at", "pk")
@@ -80,7 +78,7 @@ def calendar_context(request):
             rows = rows.filter(account__platform=platform)
         matches = [row for row in rows if search_matches(query, row.title, row.account.get_platform_display())]
         page_obj = paginate(request, matches, 12)
-        entries = prepare_participations(request.user, page_obj)
+        entries = prepare_participations(request.training_owner, page_obj)
         context.update(page_obj=page_obj, participations=entries, days=calendar_sources.timeline(entries))
     else:
         matched = [item for item in events if item["phase"] == phase and (not platform or item["platform"] == platform)
@@ -147,16 +145,16 @@ def tracker_context(request):
         raise Http404
     platform = tracker_sources.KINDS[kind]
     account_value = request.GET.get("account", "")
-    accounts, account = select_tracker_accounts(request.user, platform, account_value)
+    accounts, account = select_tracker_accounts(request.training_owner, platform, account_value)
     categories = tracker_sources.CATEGORIES[platform]
     category = request.GET.get("category", "")
     if category not in categories:
         category = ""
     query = request.GET.get("q", "").strip()[:100]
-    contests = catalog.visible_contests(request.user).filter(platform=platform, tracker_category__gt="")
+    contests = catalog.visible_contests(request.training_owner).filter(platform=platform, tracker_category__gt="")
     if platform == Platform.QOJ:
         public_keys = contests.filter(account__isnull=True).values("key")
-        contests = catalog.visible_contests(request.user).filter(platform=platform).filter(
+        contests = catalog.visible_contests(request.training_owner).filter(platform=platform).filter(
             Q(tracker_category__gt="") | Q(account__isnull=False, key__in=public_keys))
         if account:
             contests = contests.filter(Q(account__isnull=True) | Q(account=account))
@@ -168,7 +166,7 @@ def tracker_context(request):
     for contest in contests:
         if contest.account_id:
             private[contest.key].append(contest)
-    solve_rows = Record.objects.filter(owner=request.user, problem__platform=platform, verdict="AC")
+    solve_rows = Record.objects.filter(owner=request.training_owner, problem__platform=platform, verdict="AC")
     if account:
         solve_rows = solve_rows.filter(account=account)
     accepted = defaultdict(set)
@@ -331,7 +329,7 @@ def status_for(user, kind=None):
 
 
 def _decorate(request, context):
-    context.update(status_for(request.user, context.get("kind")))
+    context.update(status_for(request.training_owner, context.get("kind")))
     context["has_errors"] = any(row["error"] for row in context["sources"] + context["checks"])
     selected = context.get("account")
     checks = [row for row in context["checks"] if row["status"] in catalog.ACTIVE and
@@ -347,9 +345,8 @@ def _results_template(request, fallback):
     return "training/contest_center_results.html" if request.GET.get("fragment") == "results" else fallback
 
 
-@login_required
+@training_view
 @require_GET
-@never_cache
 def calendar(request):
     if request.GET.get("tab") == "tracker":
         return _legacy_tracker_redirect(request)
@@ -359,9 +356,8 @@ def calendar(request):
     return render(request, _results_template(request, "training/contest_center.html"), context)
 
 
-@login_required
+@training_view
 @require_GET
-@never_cache
 def tracker(request):
     context = tracker_context(request)
     context["tab"] = "tracker"
@@ -376,17 +372,16 @@ def _legacy_tracker_redirect(request):
     return redirect(f"{location}?{urlencode(params)}" if params else location)
 
 
-@login_required
+@training_view
 @require_GET
-@never_cache
 def status(request):
     kind = request.GET.get("kind") or None
     if kind and kind not in tracker_sources.KINDS:
         raise Http404
-    return JsonResponse(status_for(request.user, kind))
+    return JsonResponse(status_for(request.training_owner, kind))
 
 
-@login_required
+@training_view
 @require_POST
 def action(request):
     name = request.POST.get("action")

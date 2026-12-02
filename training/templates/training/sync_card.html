@@ -8,7 +8,7 @@
     <div data-account-stats>{% include 'training/account_stats.html' %}</div>
   {% else %}
     <div class="sync-main"><div><strong>{{ item.account.handle }}</strong><div class="sync-meta">{{ item.account.get_platform_display }}</div></div>
-      {% include "training/sync_actions.html" %}
+      {% if not request.training_read_only %}{% include "training/sync_actions.html" %}{% endif %}
     </div>
   {% endif %}
   <div class="sync-meta" aria-live="polite">
@@ -24,6 +24,7 @@
       <li>{{ source.label }} · {{ source.status }} · 新增 {{ source.imported }}{% if source.error %} · {{ source.error }}{% endif %}</li>
     {% endfor %}
   </ul>
+  {% if not request.training_read_only %}
   {% if item.account.platform == 'codeforces' %}
     <p class="sync-session-status muted">{% if item.api_saved %}已保存 API 凭据{% else %}匿名同步{% endif %}</p>
     {% if manage_session and item.key_available %}
@@ -68,4 +69,5 @@
     {% endif %}
   {% endif %}
   {% if manage_session %}{% include "training/sync_actions.html" %}{% endif %}
+  {% endif %}
 </div>

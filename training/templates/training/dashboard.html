@@ -1,4 +1,5 @@
 {% extends 'training/base.html' %}
+{% load static %}
 {% block title %}训练总览 · SolveTrail{% endblock %}
 {% block content %}
 <header class="page-head">
@@ -19,20 +20,43 @@
     </div>
   </section>
 </div>
+<section class="panel section-gap rating-chart" aria-labelledby="rating-title">
+  <div class="rating-heading">
+    <h2 id="rating-title">Rating 变化</h2>
+    {% if rating_series %}
+    <div class="rating-filters">
+      <select id="rating-account" aria-label="Rating 平台账号">
+        {% for series in rating_series %}<option value="{{ series.id }}">{{ series.label }}</option>{% endfor %}
+      </select>
+      <select id="rating-mode" aria-label="比赛范围"><option value="rated">仅计分</option><option value="all">全部参赛</option></select>
+    </div>
+    {% endif %}
+  </div>
+  {% if rating_series %}
+    <div class="rating-canvas">
+      <svg role="group" aria-label="比赛日期与赛后 Rating" hidden></svg>
+      <p class="rating-empty" role="status"></p>
+    </div>
+    <p class="rating-detail" aria-live="polite"></p>
+    <noscript>启用 JavaScript 后可查看 Rating 曲线。</noscript>
+    {{ rating_series|json_script:"rating-series" }}
+    <script src="{% static 'training/rating_chart.js' %}" defer></script>
+  {% else %}
+    <p class="empty">尚未绑定支持 Rating 的平台账号。</p>
+  {% endif %}
+</section>
 {% include 'training/activity_heatmap.html' %}
-<div class="dashboard-columns">
-  <section class="panel" id="day-records" aria-labelledby="day-records-title">
-    {% include 'training/day_records.html' %}
-    <div class="day-records-error" data-day-records-error hidden>
-      <p class="error-text" role="alert">当天记录加载失败。</p><button type="button" data-day-records-retry>重试</button>
-    </div>
-  </section>
-  <section class="panel">
-    <div class="panel-title"><h2>平台同步</h2><a href="{% url 'accounts' %}">管理账号 →</a></div>
-    <div class="sync-stack">
-      {% for item in accounts %}{% include 'training/sync_card.html' %}
-      {% empty %}<p class="empty">添加支持同步的平台账号后，即可在这里查看进度。</p>{% endfor %}
-    </div>
-  </section>
-</div>
+<section class="panel section-gap" id="day-records" aria-labelledby="day-records-title">
+  {% include 'training/day_records.html' %}
+  <div class="day-records-error" data-day-records-error hidden>
+    <p class="error-text" role="alert">当天记录加载失败。</p><button type="button" data-day-records-retry>重试</button>
+  </div>
+</section>
+<section class="panel section-gap">
+  <div class="panel-title"><h2>平台同步</h2><a href="{% url 'accounts' %}">{% if request.training_read_only %}查看账号{% else %}管理账号{% endif %} →</a></div>
+  <div class="sync-stack">
+    {% for item in accounts %}{% include 'training/sync_card.html' %}
+    {% empty %}<p class="empty">{% if request.training_read_only %}该成员尚无可同步的平台账号。{% else %}添加支持同步的平台账号后，即可在这里查看进度。{% endif %}</p>{% endfor %}
+  </div>
+</section>
 {% endblock %}

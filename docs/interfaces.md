@@ -39,6 +39,8 @@ Worker 在提交归档结束、无需等待自动重试时，使用同一个平�
 | 洛谷 | `GET www.luogu.com.cn/user/{uid}` | 使用 `x-lentille-request: content-only`，核对 UID 后读取 `elo` 历史。 |
 | 力扣两站 | `POST leetcode.cn/graphql/noj-go/`、`POST leetcode.com/graphql/` | 查询 `userContestRankingHistory`。中国站使用 `userSlug`，国际站使用 `username`，各站按已参赛场次独立统计。 |
 
+Worker 在账号评分资料中保存完整的比赛历史，包含来源时间、名称、赛后分以及可取得的比赛标识和赛前分。Codeforces 使用评分更新时间，AtCoder 使用比赛结束时间，力扣两站使用开赛时间。AtCoder 明确未计分的参赛场次单独保存。总览结合当前训练成员按账号核验的参赛记录绘图，账号卡片截取最近 20 场。旧资料在下次成功同步后补全。
+
 ## 比赛目录与补题元数据
 
 | 来源 | 方法与端点 |
@@ -79,6 +81,28 @@ Worker 在提交归档结束、无需等待自动重试时，使用同一个平�
 `POST /accounts/{pk}/delete/` 要求登录和有效的 CSRF 令牌。`record_count` 填写确认弹窗显示的提交总条数，包含所有判题结果。服务端锁定本人账号及可执行的关联任务，再核对条数。确认条数缺失或已变化、账号有运行中任务时，保留全部数据并重定向到账号页显示提示。访问他人或不存在的账号返回 404，已登录用户使用 GET 返回 405。
 
 成功后重定向到账号页。账号与其提交、凭据、私人比赛资料及关联任务在同一事务内删除，过题统计按剩余记录计算。
+
+## 站内用户管理后台
+
+`GET /admin-console/` 为站内只读管理员控制台，接受 GET 和 HEAD。匿名请求重定向至网站登录页并保留 `next`。普通用户访问返回 403。可选参数 `section` 取 `users`（默认）、`groups` 或 `activity`，分别显示账号总数与入口、组总数与入口、本人最近 10 条管理操作。
+
+所有管理路径使用网站登录页 `/login/`，沿用控制台首页的权限校验。旧 `/admin/`、`/admin/login/` 和 `/admin/auth/…` 路由返回 404。写操作通过 POST 提交并校验 CSRF 令牌。管理操作及其日志在同一事务中保存。
+
+`POST /admin-console/member-link/` 接受表单字段 `member`，值为已启用普通成员的用户主键，空字符串表示解除。成功返回 302 并回到控制台。缺少字段或格式无效返回 400，目标不存在或不符合条件返回 404。此接口沿用管理员和 CSRF 校验，实际变更记入管理员本人的操作记录。
+
+关联期间，训练页及其分页、片段、账号同步状态、目录任务状态和赛事状态 JSON 按关联成员读取。其他成员的私有详情或任务按归属返回 404。公开日程和目录仍可浏览。平台账号、凭据、同步及赛事操作的 POST 返回 403。页面和状态 JSON 均不返回平台凭据值。成员本人仍按原有权限操作。
+
+下表路径均以 `/admin-console/` 开头。编辑、改密和删除页面接受 GET 展示表单及 POST 提交，列表只读。弹窗请求附带 `X-SolveTrail-Dialog: 1`，复用同一路由并返回 HTML 片段。弹窗中新建或编辑成功后重定向到对象详情，删除成功后重定向到列表；校验错误和删除冲突保留表单。独立管理页继续返回完整 HTML。列表参数 `page` 从 1 开始，每页 30 条。
+
+| 路径 | 用途与字段 |
+| --- | --- |
+| `users/` | 按 `q` 搜索用户名、姓、名或邮箱，翻页保留条件。 |
+| `users/new/` | 使用 `username`、`password1`、`password2` 创建普通用户。 |
+| `users/{pk}/` | 编辑 `username`、`first_name`、`last_name`、`email`、`groups`、`user_permissions`；普通用户还可设置 `is_active`。组和直接权限字段可提交多个主键。 |
+| `users/{pk}/password/` | 使用 `new_password1`、`new_password2` 设置新密码。修改自己的密码会更新当前登录会话。 |
+| `groups/` | 权限组列表及成员数，可按 `q` 搜索组名。 |
+| `groups/new/`、`groups/{pk}/` | 使用 `name`、`permissions` 新建或编辑权限组；权限字段可提交多个主键。 |
+| `users/{pk}/delete/`、`groups/{pk}/delete/` | GET 预览影响范围；POST 携带页面返回的 `confirmation` 确认。确认值缺失、范围变化或用户有运行中任务时返回 409。删除唯一管理员返回 403。 |
 
 ## 站内同步接口
 

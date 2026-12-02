@@ -6,7 +6,9 @@ from ..archive import build_entry
 from ..credentials import numeric_uid
 from ..models import Platform
 from ..platforms import InputError
-from .common import SyncError, dated_pages, nested, parse_page, positive_id, rating_summary, response_rows, submission
+from .common import (
+    SyncError, dated_pages, nested, parse_page, positive_id, rating_event, rating_summary, response_rows, submission,
+)
 from .transport import LUOGU
 
 LUOGU_VERDICTS = {2: "CE", 3: "RE", 4: "MLE", 5: "TLE", 6: "WA", 7: "RE", 11: "RE",
@@ -41,8 +43,8 @@ def luogu_user_data(request, uid, suffix=""):
 
 def luogu_rating(request, handle):
     data = luogu_user_data(request, numeric_uid(handle))
-    return rating_summary((r["time"], r["contest"]["name"], r["rating"]) for r in response_rows(data["elo"])
-                          if r["rating"] > 0)
+    return rating_summary(rating_event(r["time"], r["contest"]["name"], r["rating"], r["contest"].get("id"))
+                          for r in response_rows(data["elo"]) if r["rating"] >= 0)
 
 
 def luogu_public_pages(request, handle):

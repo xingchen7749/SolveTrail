@@ -3,7 +3,9 @@ from urllib.parse import quote, urlencode
 
 from ..models import Platform
 from ..platforms import InputError
-from .common import SyncError, parse_page, positive_id, rating_summary, response_rows, submission
+from .common import (
+    SyncError, contest_event, parse_page, positive_id, rating_event, rating_summary, response_rows, submission,
+)
 from .transport import ATCODER
 
 ATCODER_PAGE_SIZE = 500
@@ -60,4 +62,11 @@ def atcoder_rating(request, handle):
         profile = request(base, text=True)
         if "user-page" not in profile and f"/users/{quote(handle, safe='')}/history" not in profile:
             raise SyncError("未能确认 AtCoder 个人主页。")
-    return rating_summary((r["EndTime"], r["ContestName"], r["NewRating"]) for r in rows if r["IsRated"] is True)
+    rated, other = [], []
+    for row in rows:
+        key = row.get("ContestScreenName", "").removesuffix(".contest.atcoder.jp")
+        if row["IsRated"] is True:
+            rated.append(rating_event(row["EndTime"], row["ContestName"], row["NewRating"], key, row.get("OldRating")))
+        elif row["IsRated"] is False and row.get("EndTime") and row.get("ContestName"):
+            other.append({**contest_event(row["EndTime"], row["ContestName"], key), "status": "未计分"})
+    return {**rating_summary(rated), "other": other}

@@ -90,9 +90,11 @@ for (const card of syncCards) {
         count.textContent += ` · 跳过 ${job.skipped}`;
       }
       error.textContent = job.error || "";
-      button.disabled = job.active || !job.available;
-      if (full) full.disabled = button.disabled;
-      button.textContent = job.status === "failed" ? "继续同步" : "同步";
+      if (button) {
+        button.disabled = job.active || !job.available;
+        button.textContent = job.status === "failed" ? "继续同步" : "同步";
+      }
+      if (full) full.disabled = job.active || !job.available;
       retry.hidden = !job.next_attempt_at;
       retry.textContent = job.next_attempt_at
         ? `下次重试 ${new Date(job.next_attempt_at).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })}` : "";
@@ -263,13 +265,11 @@ if (activity) {
         cell.setAttribute("aria-pressed", String(cell.dataset.activityDate === content.dataset.dayRecordsContent));
       }
       updateDayPaginationRange();
-      dayRecords.scrollIntoView({ block: "start" });
       content.querySelector("#day-records-title").focus({ preventScroll: true });
     } catch {
       if (dayRequest !== request) return;
       retryUrl = url;
       dayError.hidden = false;
-      dayError.scrollIntoView({ block: "nearest" });
       retry.focus({ preventScroll: true });
     } finally {
       if (dayRequest === request) {

@@ -1,17 +1,18 @@
-from django.contrib.auth.decorators import login_required
+from collections import Counter, defaultdict
+
 from django.db.models import Count, F, Q
 from django.db.models.functions import Coalesce, TruncDate
 from django.http import Http404, QueryDict
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
-from django.views.decorators.cache import never_cache
 
 from ..activity import DEFAULT_PERIOD, ONE_DAY, PERIODS, activity_date, activity_heatmap, local_midnight
 from ..archive import VERDICT_LABELS
-from ..models import CatalogProblem, Platform, PlatformAccount, ProblemMetadata, Record
+from ..models import CatalogProblem, ContestParticipation, Platform, PlatformAccount, ProblemMetadata, Record
 from ..platforms import InputError, from_url, resolve_problem
+from ..sync import RATING_READERS
 from .accounts import account_rows
-from .common import is_valid_site_pk, owned_problem, paginate, problem_sources
+from .common import is_valid_site_pk, owned_problem, paginate, problem_sources, training_view
 
 
 def own_records(user):
@@ -72,14 +73,51 @@ def _set_problem_links(records):
             )
 
 
-@login_required
-@never_cache
+def rating_series(account, participations):
+    saved = getattr(account, "rating", None)
+    profile = saved.profile if saved else {}
+    history = profile.get("history", [])
+    ready = bool(saved and saved.updated_at and (not history or "time" in history[0]))
+    rated = list(reversed(history)) if ready else []
+    other = list(profile.get("other", []))
+    events = rated + other
+    keys = {row["key"] for row in events if row["key"]}
+    unkeyed = Counter((row["name"], row["time"]) for row in events if not row["key"])
+    matches = []
+    for key, title, start, end in participations:
+        if key in keys:
+            continue
+        times = {int(start.timestamp()), int(end.timestamp())}
+        candidates = [(title, time) for time in times if unkeyed[title, time]]
+        matches.append((title, int(start.timestamp()), candidates))
+    claims = Counter(candidate for _, _, candidates in matches for candidate in candidates)
+    for title, time, candidates in matches:
+        if len(candidates) == 1 and unkeyed[candidates[0]] == claims[candidates[0]] == 1:
+            continue
+        other.append({"name": title, "time": time, "status": "暂无评分"})
+    return {"id": account.pk, "label": str(account), "platform": account.platform,
+            "rated": rated, "other": other, "ready": ready}
+
+
+def dashboard_ratings(owner):
+    attended = defaultdict(list)
+    for account_id, *event in ContestParticipation.objects.filter(
+        account__owner=owner, account__platform__in=RATING_READERS, attended=True,
+    ).values_list("account_id", "key", "title", "starts_at", "ends_at"):
+        attended[account_id].append(event)
+    accounts = PlatformAccount.objects.filter(owner=owner, platform__in=RATING_READERS).select_related("rating")
+    series = [rating_series(account, attended[account.pk]) for account in accounts]
+    series.sort(key=lambda row: Platform.values.index(row["platform"]))
+    return series
+
+
+@training_view
 def dashboard(request):
     tz = timezone.get_default_timezone()
     today = timezone.localdate(timezone=tz)
     day = activity_date(request.GET.get("date", ""), today)
     selected_period = next((months for months, _ in PERIODS if str(months) == request.GET.get("range")), DEFAULT_PERIOD)
-    records = own_records(request.user)
+    records = own_records(request.training_owner)
     day_records = records.select_related("problem__canonical").filter(
         submitted_at__gte=local_midnight(day, tz), submitted_at__lt=local_midnight(day + ONE_DAY, tz),
     )
@@ -107,13 +145,14 @@ def dashboard(request):
         "record_total": records.count(),
         "breakdown": [(label, counts.get(platform, 0)) for platform, label in Platform.choices],
         "heatmap": activity_heatmap(records, today, tz, selected_period, day),
-        "accounts": account_rows(request.user, sync_only=True),
+        "rating_series": dashboard_ratings(request.training_owner),
+        "accounts": account_rows(request.training_owner, sync_only=True),
     })
 
 
-@login_required
+@training_view
 def records(request):
-    entries = own_records(request.user)
+    entries = own_records(request.training_owner)
     platform = request.GET.get("platform", "")
     verdict = request.GET.get("verdict", "")
     account = request.GET.get("account", "")
@@ -134,7 +173,7 @@ def records(request):
     elif account:
         if not is_valid_site_pk(account):
             raise Http404
-        selected = get_object_or_404(PlatformAccount, owner=request.user, pk=account)
+        selected = get_object_or_404(PlatformAccount, owner=request.training_owner, pk=account)
         entries = entries.filter(account=selected)
     tz = timezone.get_default_timezone()
     entries = entries.annotate(day=TruncDate("submitted_at", tzinfo=tz))
@@ -150,18 +189,18 @@ def records(request):
         "page_obj": page, "entries": page_entries, "today": timezone.localdate(timezone=tz),
         "query": query, "record_total": entries.count(),
         "platforms": Platform.choices, "verdicts": VERDICT_LABELS.items(),
-        "accounts": PlatformAccount.objects.filter(owner=request.user),
+        "accounts": PlatformAccount.objects.filter(owner=request.training_owner),
     })
 
 
-@login_required
+@training_view
 def problem_detail(request, pk):
-    problem = owned_problem(request.user, pk)
+    problem = owned_problem(request.training_owner, pk)
     if problem.pk != pk:
         return redirect("problem", pk=problem.pk)
     native = list(problem_sources(CatalogProblem.objects.exclude(source="contest"), problem.pk).order_by("source"))
     extra = list(problem_sources(ProblemMetadata.objects.all(), problem.pk).order_by("source"))
     return render(request, "training/problem.html", {
-        "problem": problem, "page_obj": paginate(request, problem_sources(own_records(request.user), problem.pk)),
+        "problem": problem, "page_obj": paginate(request, problem_sources(own_records(request.training_owner), problem.pk)),
         "problem_info": [row for row in native + extra if row.difficulty or row.tags],
     })

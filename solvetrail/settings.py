@@ -8,6 +8,7 @@ DEBUG = os.getenv("DJANGO_DEBUG") == "1"
 ALLOWED_HOSTS = ["localhost", "127.0.0.1", "[::1]", "testserver"]
 
 INSTALLED_APPS = [
+    "django.contrib.admin.apps.SimpleAdminConfig",  # Existing LogEntry records and migrations.
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",

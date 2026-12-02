@@ -1,8 +1,33 @@
+from functools import wraps
+
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import Exists, OuterRef, Q
 from django.shortcuts import get_object_or_404
+from django.views.decorators.cache import never_cache
 
-from ..models import Problem, Record
+from ..models import AdminMemberLink, Problem, Record
+
+
+def training_view(view):
+    @never_cache
+    @login_required
+    @wraps(view)
+    def checked(request, *args, **kwargs):
+        request.training_owner = request.user
+        request.training_read_only = False
+        if request.user.is_superuser:
+            link = AdminMemberLink.objects.select_related("member").filter(
+                administrator=request.user, member__is_active=True, member__is_superuser=False,
+            ).first()
+            if link:
+                request.training_owner = link.member
+                request.training_read_only = True
+                if request.method not in ("GET", "HEAD", "OPTIONS"):
+                    raise PermissionDenied
+        return view(request, *args, **kwargs)
+    return checked
 
 
 def paginate(request, items, size=30):

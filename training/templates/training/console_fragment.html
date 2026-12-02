@@ -1,0 +1,4 @@
+<div data-console-fragment data-username="{{ user.get_username }}">
+  {% for message in messages %}<p data-notice>{{ message }}</p>{% endfor %}
+  {% block content %}{% endblock %}
+</div>

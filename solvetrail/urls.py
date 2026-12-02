@@ -1,9 +1,20 @@
 from django.contrib.auth import views as auth
 from django.urls import path
 
-from training.views import accounts, contest_center, discovery, records, registration
+from training.views import accounts, admin_console, contest_center, discovery, records, registration
 
 urlpatterns = [
+    path("admin-console/", admin_console.console, name="admin-console"),
+    path("admin-console/member-link/", admin_console.member_link, name="admin-member-link"),
+    path("admin-console/users/", admin_console.user_list, name="admin-users"),
+    path("admin-console/users/new/", admin_console.user_edit, name="admin-user-add"),
+    path("admin-console/users/<int:pk>/", admin_console.user_edit, name="admin-user-edit"),
+    path("admin-console/users/<int:pk>/password/", admin_console.user_password, name="admin-user-password"),
+    path("admin-console/users/<int:pk>/delete/", admin_console.user_delete, name="admin-user-delete"),
+    path("admin-console/groups/", admin_console.group_list, name="admin-groups"),
+    path("admin-console/groups/new/", admin_console.group_edit, name="admin-group-add"),
+    path("admin-console/groups/<int:pk>/", admin_console.group_edit, name="admin-group-edit"),
+    path("admin-console/groups/<int:pk>/delete/", admin_console.group_delete, name="admin-group-delete"),
     path("login/", auth.LoginView.as_view(template_name="training/login.html"), name="login"),
     path("register/", registration.register, name="register"),
     path("logout/", auth.LogoutView.as_view(), name="logout"),

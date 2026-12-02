@@ -1,7 +1,7 @@
 import hashlib
 import json
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from unittest.mock import Mock, patch
 from urllib.error import HTTPError
@@ -20,7 +20,7 @@ from .tests import archive_synced_entry
 from .archive import build_entry, get_account
 from .credentials import encrypt_session, load_codeforces_credentials, load_session
 from .models import (
-    AccountRating, CatalogJob, CatalogProblem, Contest, ContestParticipation, ContestProblem,
+    AccountRating, AdminMemberLink, CatalogJob, CatalogProblem, Contest, ContestParticipation, ContestProblem,
     Platform, PlatformAccount, Record, SyncJob,
 )
 from .sync import RATING_READERS, claim_next, enqueue, run_job
@@ -124,11 +124,42 @@ class PlatformSyncTests(TestCase):
                 updated_at = account.rating.updated_at
         self.assertEqual(account.rating.updated_at, updated_at)
         self.assertEqual(account.rating.profile["rating"], 900)
+        self.assertEqual(account.rating.profile["history"][0]["name"], "ABC")
         self.assertEqual(account.jobs.first().status, "success")
         self.assertEqual(Record.objects.filter(account=account).count(), 2)
         html = self.client.get(reverse("sync-status", args=[account.pk]), {"stats": "1"}).json()["stats_html"]
         self.assertIn("比赛资料更新失败 · 资料连接超时", html)
         self.assertIn("<dd>1</dd>", html)
+
+    def test_dashboard_rating_history_membership_and_legacy_accounts(self):
+        account, _ = get_account(self.owner, Platform.CODEFORCES, "chart")
+        legacy, _ = get_account(self.owner, Platform.CODEFORCES, "old")
+        history = [{"name": f"Round {i}", "rating": 1400 + i, "time": STAMP + i, "key": str(i)}
+                   for i in range(25, 0, -1)]
+        history[0]["key"] = ""
+        AccountRating.objects.create(account=account, profile={"history": history}, updated_at=timezone.now())
+        AccountRating.objects.create(account=legacy, profile={"history": [{"name": "B", "rating": 1}]},
+                                     updated_at=timezone.now())
+        start = datetime.fromtimestamp(STAMP, UTC)
+        for key, title, seconds, attended in [
+            ("1", "Other title", 0, True), ("25", "Round 25", 25, True),
+            ("26", "Other round", 26, True), ("27", "Only registered", 27, False),
+        ]:
+            ContestParticipation.objects.create(account=account, key=key, title=title, attended=attended,
+                                               starts_at=start + timedelta(seconds=seconds), ends_at=start + timedelta(hours=1))
+        admin = get_user_model().objects.create_superuser("chart-admin")
+        get_account(admin, Platform.CODEFORCES, "private-admin")
+        AdminMemberLink.objects.create(administrator=admin, member=self.owner)
+        self.client.force_login(admin)
+        page = self.client.get(reverse("dashboard"))
+        chart, old = page.context["rating_series"]
+        self.assertEqual(chart["rated"], history[::-1])
+        self.assertEqual(chart["other"], [{"name": "Other round", "time": STAMP + 26, "status": "暂无评分"}])
+        self.assertFalse(old["ready"])
+        self.assertNotContains(page, "private-admin")
+        cards = self.client.get(reverse("accounts"))
+        self.assertContains(cards, "Round 6</span>")
+        self.assertNotContains(cards, "Round 5</span>")
 
     def test_platform_groups_scope_counts_and_validation(self):
         other = get_user_model().objects.create_user(username="other")
@@ -803,8 +834,33 @@ class AccountDeletionConcurrencyTests(TransactionTestCase):
 
 
 class RatingProfileTests(SimpleTestCase):
+    def test_all_sources_keep_full_history_and_contest_identifiers(self):
+        indices = list(range(25))
+        cf = [{"contestId": i + 1, "contestName": f"Round {i}", "newRating": i,
+               "ratingUpdateTimeSeconds": STAMP + i} for i in indices]
+        lc = {"data": {"userContestRankingHistory": [
+            {"attended": True, "rating": i, "contest": {"title": f"Weekly Contest {i + 1}", "startTime": STAMP + i}}
+            for i in indices]}}
+        fixtures = {
+            Platform.CODEFORCES: [{"status": "OK", "result": [{"handle": "72"}]}, {"status": "OK", "result": cf}],
+            Platform.ATCODER: [[{"IsRated": True, "ContestName": f"ABC {i}", "EndTime": STAMP + i, "NewRating": i,
+                                 "ContestScreenName": f"abc{i}.contest.atcoder.jp"} for i in indices]],
+            Platform.LUOGU: [json.dumps({"data": {"user": {"uid": 72}, "elo": [
+                {"time": STAMP + i, "contest": {"name": f"Round {i}", "id": i + 1}, "rating": i} for i in indices]}})],
+            Platform.NOWCODER: [{"code": 0, "data": [
+                {"contestId": i + 1, "contestName": f"Round {i}", "time": STAMP + i, "rating": i} for i in indices]}],
+            Platform.LEETCODE_CN: [lc], Platform.LEETCODE: [lc],
+        }
+        for platform, responses in fixtures.items():
+            with self.subTest(platform=platform):
+                profile = RATING_READERS[platform](Mock(side_effect=responses), handle="72")
+                self.assertEqual([row["rating"] for row in profile["history"]], indices[::-1])
+                self.assertEqual([row["time"] for row in profile["history"]], [STAMP + i for i in reversed(indices)])
+                self.assertEqual(len({row["key"] for row in profile["history"]}), 25)
+
     def test_codeforces_official_fields_and_recent_history(self):
-        rows = [{"ratingUpdateTimeSeconds": STAMP + i, "contestName": f"Round {i}", "newRating": 900 + i}
+        rows = [{"ratingUpdateTimeSeconds": STAMP + i, "contestName": f"Round {i}", "newRating": 900 + i,
+                 "oldRating": 899 + i, "contestId": i + 1}
                 for i in range(25)]
         request = Mock(side_effect=[
             {"status": "OK", "result": [{"handle": "Alice", "rating": 924, "maxRating": 1000, "rank": "newbie"}]},
@@ -813,11 +869,14 @@ class RatingProfileTests(SimpleTestCase):
         profile = RATING_READERS[Platform.CODEFORCES](request, handle="alice")
         self.assertEqual((profile["rating"], profile["max_rating"], profile["rank"]), (924, 1000, "newbie"))
         self.assertEqual(profile["contests"], 25)
-        self.assertEqual([r["name"] for r in profile["history"]], [f"Round {i}" for i in range(24, 4, -1)])
+        self.assertEqual([r["name"] for r in profile["history"]], [f"Round {i}" for i in range(24, -1, -1)])
+        self.assertEqual(profile["history"][-1], {"time": STAMP, "key": "1", "rating": 900,
+                                                "previous": 899, "name": "Round 0"})
 
     def test_rated_filter_and_regional_sources(self):
         for platform, rows in [
-            (Platform.ATCODER, [{"IsRated": False}, {"IsRated": True, "NewRating": 800,
+            (Platform.ATCODER, [{"IsRated": False, "EndTime": STAMP, "ContestName": "Practice",
+                                 "ContestScreenName": "abc001.contest.atcoder.jp"}, {"IsRated": True, "NewRating": 800,
               "EndTime": "2026-01-01T00:00:00+09:00", "ContestName": "A"}]),
             (Platform.LUOGU, json.dumps({"data": {"user": {"uid": 72},
               "elo": [{"time": STAMP, "contest": {"name": "A"}, "rating": 800}]}})),
@@ -830,8 +889,13 @@ class RatingProfileTests(SimpleTestCase):
             with self.subTest(platform=platform):
                 request = Mock(return_value=rows)
                 profile = RATING_READERS[platform](request, handle="72")
-                self.assertEqual(profile, {"rating": 800, "max_rating": 800, "contests": 1,
-                                           "history": [{"name": "A", "rating": 800}]})
+                self.assertEqual((profile["rating"], profile["max_rating"], profile["contests"]), (800, 800, 1))
+                time = STAMP - 9 * 3600 if platform == Platform.ATCODER else STAMP
+                self.assertEqual(profile["history"], [{"name": "A", "rating": 800, "time": time,
+                                                       "key": "1" if platform == Platform.NOWCODER else ""}])
+                if platform == Platform.ATCODER:
+                    self.assertEqual(profile["other"], [{"name": "Practice", "key": "abc001", "time": STAMP,
+                                                         "status": "未计分"}])
                 if platform in (Platform.LEETCODE_CN, Platform.LEETCODE):
                     china = platform == Platform.LEETCODE_CN
                     self.assertEqual(request.call_args.args[0], "https://leetcode.cn/graphql/noj-go/" if china

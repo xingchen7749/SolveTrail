@@ -21,7 +21,7 @@ services:
       retries: 15
   migrate:
     <<: *app
-    command: python manage.py migrate --noinput
+    command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py init_local_admin"]
     depends_on:
       db:
         condition: service_healthy

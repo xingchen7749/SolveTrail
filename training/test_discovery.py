@@ -1,5 +1,5 @@
 from datetime import timedelta
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from django.contrib.auth import get_user_model
 from django.core.management import get_commands
@@ -141,7 +141,9 @@ class RemovePersonalListsMigrationTests(TransactionTestCase):
             evidence={ac.key: {"during": int((now - timedelta(minutes=90)).timestamp())}},
         )
 
-        def stats():
+        # Both schemas under test predate AccountRating (migration 0010).
+        @patch("training.views.records.dashboard_ratings", return_value=[])
+        def stats(_ratings):
             dashboard = self.client.get(reverse("dashboard")).context
             tracker = self.client.get(reverse("tracker"), {"kind": "codeforces"}).context
             return (dashboard["total"], dashboard["record_total"], dashboard["heatmap"],

@@ -3,13 +3,16 @@
 {% block content %}
 <header class="page-head center-heading"><div><h1>赛事日程</h1><p>北京时间 · UTC+8</p></div></header>
 <div class="contest-center" data-center-url="{% url 'contest-center-status' %}" data-center-active="{{ active|yesno:'true,false' }}">
+  {% if not request.training_read_only %}
   <div class="center-command">
     <form class="actions center-job-actions" method="post" action="{% url 'contest-center-action' %}{% querystring phase=phase %}">{% csrf_token %}
       <button class="primary" name="action" value="calendar"{% if source_busy %} disabled{% endif %}>{% if source_busy %}日程更新中…{% else %}刷新日程{% endif %}</button>
     </form>
   </div>
+  {% endif %}
   <div class="center-overview">
   <div data-center-summary>{% include 'training/contest_center_summary.html' %}</div>
+  {% if not request.training_read_only %}
   <div class="center-personal">
     <form method="post" action="{% url 'contest-center-action' %}{% querystring phase=phase %}">{% csrf_token %}
       <button name="action" value="progress"{% if progress_busy %} disabled{% endif %}>{% if progress_busy %}正在同步比赛进度…{% else %}同步比赛进度{% endif %}</button>
@@ -21,6 +24,7 @@
       </form>
     </details>
   </div>
+  {% endif %}
   </div>
   <section class="panel center-browser" aria-label="筛选与更新状态">
     <nav class="center-filters" aria-label="赛程状态">
