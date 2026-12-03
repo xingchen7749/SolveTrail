@@ -4,6 +4,12 @@ from django.urls import path
 from training.views import accounts, admin_console, contest_center, discovery, records, registration
 
 urlpatterns = [
+    path("site-health/", admin_console.site_health, name="site-health"),
+    path("admin-console/site-updates/", admin_console.site_updates_page, name="site-updates"),
+    path("admin-console/site-updates/status/", admin_console.site_update_status, name="site-update-status"),
+    path("admin-console/site-updates/check/", admin_console.site_update_request, {"action": "check"}, name="site-update-check"),
+    path("admin-console/site-updates/upgrade/", admin_console.site_update_request, {"action": "upgrade"}, name="site-update-apply"),
+    path("admin-console/site-updates/settings/", admin_console.site_update_request, {"action": "settings"}, name="site-update-settings"),
     path("admin-console/", admin_console.console, name="admin-console"),
     path("admin-console/member-link/", admin_console.member_link, name="admin-member-link"),
     path("admin-console/users/", admin_console.user_list, name="admin-users"),

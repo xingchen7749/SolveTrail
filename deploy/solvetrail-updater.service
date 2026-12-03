@@ -1,0 +1,13 @@
+[Unit]
+Description=SolveTrail website update coordinator
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/python3 "%h/.local/share/solvetrail-updater/site_updater.py" serve --home "%h/.local/share/solvetrail-updater"
+Restart=on-failure
+RestartSec=30
+UMask=0077
+
+[Install]
+WantedBy=default.target

@@ -1,4 +1,7 @@
 import re
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from io import StringIO
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
@@ -305,6 +308,51 @@ class AdminConsoleTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.owner = get_user_model().objects.create_superuser("owner", password="Example-owner!928")
+
+    def test_update_console_uses_login_identity_and_checked_revision(self):
+        member = get_user_model().objects.create_user("sample")
+        url = reverse("site-updates")
+        self.assertRedirects(self.client.get(url), reverse("login") + "?next=" + url)
+        self.client.force_login(member)
+        for name in ("site-updates", "site-update-status", "site-update-apply"):
+            self.assertEqual(self.client.get(reverse(name)).status_code, 403)
+        AdminMemberLink.objects.create(administrator=self.owner, member=member)
+        self.client.force_login(self.owner)
+        revision = "a" * 40
+        with patch("training.site_updates.summary", return_value={
+            "connected": True, "current": "b" * 40, "latest": revision,
+            "schedule": {"mode": "auto", "time": "04:00"},
+        }), patch("training.site_updates.enqueue") as enqueue:
+            self.assertContains(self.client.get(url), "升级到此版本")
+            self.assertEqual(self.client.get(reverse("site-update-status")).json()["latest"], revision)
+            apply = reverse("site-update-apply")
+            self.assertEqual(self.client.get(apply).status_code, 405)
+            self.assertEqual(self.client.post(apply, {"revision": "c" * 40}).status_code, 409)
+            client = Client(enforce_csrf_checks=True)
+            client.force_login(self.owner)
+            self.assertEqual(client.post(apply, {"revision": revision}).status_code, 403)
+            self.assertRedirects(self.client.post(apply, {"revision": revision}), url)
+            enqueue.assert_called_once_with("upgrade", {"revision": revision}, self.owner.pk)
+
+    def test_update_settings_are_delivered_to_host(self):
+        from deploy.site_updater import Host, write
+        self.client.force_login(self.owner)
+        with TemporaryDirectory() as tmp:
+            host = Host(Path(tmp))
+            (host.control / "requests").mkdir(parents=True)
+            host.state = {"schedule": {"time": "04:00", "mode": "auto"}}
+            write(host.status, host.state)
+            (host.control / "heartbeat").touch()
+            with patch("training.site_updates.directory", return_value=host.control):
+                payload = {"mode": "notify", "time": "06:30"}
+                self.assertEqual(self.client.post(reverse("site-update-settings"), payload).status_code, 302)
+                request_file, = (host.control / "requests").glob("*.json")
+                self.assertEqual(json.loads(request_file.read_text())["administrator"], self.owner.pk)
+                host.tick()
+                response = self.client.get(reverse("site-update-status"))
+                self.assertEqual(response.json()["schedule"], payload)
+                (host.control / "heartbeat").unlink()
+                self.assertEqual(self.client.post(reverse("site-update-check")).status_code, 503)
 
     def test_login_destinations(self):
         credentials = {"username": self.owner.username, "password": "Example-owner!928"}

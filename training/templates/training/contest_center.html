@@ -39,7 +39,7 @@
       <button type="submit">筛选</button>
     </form>
     <small>{% if phase == 'attended' %}全部已同步参赛历史{% else %}未来 90 天 / 最近结束 7 天{% endif %} · 北京时间</small>
-  <details class="center-status"{% if active or has_errors %} open{% endif %}>
+  <details class="center-status">
     <summary>后台更新状态</summary>
     <ul class="sync-sources" data-center-status aria-live="polite">
     {% for item in sources %}{% include 'training/contest_center_status_item.html' %}{% endfor %}

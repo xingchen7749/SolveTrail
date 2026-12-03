@@ -17,6 +17,7 @@ INSTALLED_APPS = [
     "training",
 ]
 MIDDLEWARE = [
+    "training.site_updates.UpdateMaintenance",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",

@@ -1,10 +1,12 @@
 import logging
+from pathlib import Path
 import time
 
 from django.core.management.base import BaseCommand
 from django.db import close_old_connections
 from django.utils import timezone
 
+from training.site_updates import directory
 from training import catalog
 from training.contest_center import schedule_due
 from training.models import Platform, SyncJob
@@ -26,7 +28,19 @@ class Command(BaseCommand):
         codeforces = CodeforcesClient(web.next_request)
         schedule_at = 0
         directory_turn = False
+        control = directory() if not options["once"] else None
         while True:
+            if control:
+                drain = control / "drain"
+                try:
+                    token = drain.read_text().strip()
+                except FileNotFoundError:
+                    token = ""
+                if token:
+                    # Acknowledge this request only between complete jobs.
+                    Path("/tmp/solvetrail-worker-drained").write_text(token)
+                    time.sleep(1)
+                    continue
             close_old_connections()
             if not options["once"] and time.monotonic() >= schedule_at:
                 schedule_due()

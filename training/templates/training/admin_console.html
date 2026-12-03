@@ -3,15 +3,17 @@
 {% block title %}管理员控制台 · SolveTrail{% endblock %}
 {% block content %}
 <header class="page-head workbench-heading">
-  <h1>管理员控制台</h1><a class="button" href="?section={{ section }}">刷新工作台</a>
+  <h1>管理员控制台</h1><a class="button" href="{% if section == 'updates' %}{% url 'site-updates' %}{% else %}?section={{ section }}{% endif %}">刷新工作台</a>
 </header>
 <nav class="workbench-nav" aria-label="工作台栏目">
-  <a href="?section=users"{% if section == 'users' %} aria-current="page"{% endif %}><span aria-hidden="true">♙</span>站内账号</a>
-  <a href="?section=groups"{% if section == 'groups' %} aria-current="page"{% endif %}><span aria-hidden="true">▦</span>权限组</a>
-  <a href="?section=activity"{% if section == 'activity' %} aria-current="page"{% endif %}><span aria-hidden="true">≡</span>操作记录</a>
+  <a href="{% url 'admin-console' %}?section=users"{% if section == 'users' %} aria-current="page"{% endif %}><span aria-hidden="true">♙</span>站内账号</a>
+  <a href="{% url 'admin-console' %}?section=groups"{% if section == 'groups' %} aria-current="page"{% endif %}><span aria-hidden="true">▦</span>权限组</a>
+  <a href="{% url 'admin-console' %}?section=activity"{% if section == 'activity' %} aria-current="page"{% endif %}><span aria-hidden="true">≡</span>操作记录</a>
+  <a href="{% url 'site-updates' %}"{% if section == 'updates' %} aria-current="page"{% endif %}>网站升级</a>
 </nav>
 <section class="panel workbench-panel">
-  {% if section == 'activity' %}
+  {% if section == 'updates' %}{% include 'training/update_panel.html' %}
+  {% elif section == 'activity' %}
   <header><h2>我的最近管理操作</h2><small>最近 10 条</small></header>
   {% if entries %}
     <div class="table-wrap">
@@ -47,7 +49,7 @@
   </form>
 </section>
 {% endif %}
-{% if section != 'activity' %}
+{% if section == 'users' or section == 'groups' %}
 <dialog class="console-dialog" aria-labelledby="console-dialog-title">
   <header class="console-dialog-head">
     <h2 id="console-dialog-title"></h2><button data-close type="button">关闭</button>

@@ -105,6 +105,20 @@ class ContestCenterTests(TestCase):
         self.assertRedirects(self.client.get(self.index, {"tab": "tracker", "kind": "atcoder"}),
                              f"{self.tracker}?kind=atcoder", fetch_redirect_response=False)
 
+    def test_calendar_background_status_is_collapsed_by_default(self):
+        platform = Platform.CODEFORCES
+        self.assertTrue(contest_center.queue_source(contest_center.CALENDAR, platform))
+        page = self.client.get(self.index)
+        self.assertTrue(page.context["active"])
+        self.assertContains(page, '<details class="center-status">', count=1)
+        self.assertNotContains(page, '<details class="center-status" open>')
+
+        self.run_next([SyncError("暂时不可读取")])
+        page = self.client.get(self.index)
+        self.assertTrue(page.context["has_errors"])
+        self.assertContains(page, '<details class="center-status">', count=1)
+        self.assertNotContains(page, '<details class="center-status" open>')
+
     def test_calendar_remains_read_only_and_retains_snapshot_on_failure(self):
         at = timezone.now()
         base = int(at.timestamp())

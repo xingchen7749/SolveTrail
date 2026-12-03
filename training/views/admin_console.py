@@ -1,4 +1,5 @@
 from functools import wraps
+import re
 
 from django.contrib import messages
 from django.contrib.admin.models import ADDITION, CHANGE, DELETION, LogEntry
@@ -10,7 +11,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
-from django.http import HttpResponseBadRequest
+from django.http import HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.crypto import salted_hmac
@@ -18,6 +19,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods
 
+from .. import site_updates
 from ..forms import ConsoleGroupForm, ConsoleUserForm, RegisterForm
 from ..models import AdminMemberLink, CatalogJob, Contest, ContestParticipation, PlatformAccount, Record, SyncJob
 from .accounts import has_running_jobs
@@ -37,6 +39,50 @@ def administrator_only(view):
 
 def eligible_members():
     return get_user_model().objects.filter(is_active=True, is_superuser=False, is_staff=False)
+
+
+@require_http_methods(["GET"])
+def site_health(request):
+    # Query a migrated table so a missing schema also fails readiness.
+    get_user_model().objects.filter(is_active=True, is_superuser=True).get()
+    return HttpResponse("ready", content_type="text/plain")
+
+
+@administrator_only
+@require_http_methods(["GET"])
+def site_updates_page(request):
+    return render(request, "training/admin_console.html", {"section": "updates", "update": site_updates.summary()})
+
+
+@administrator_only
+@require_http_methods(["GET"])
+def site_update_status(request):
+    return JsonResponse(site_updates.summary())
+
+
+@administrator_only
+@require_http_methods(["POST"])
+def site_update_request(request, action):
+    state = site_updates.summary()
+    if not state["connected"]:
+        return HttpResponse("宿主机未连接。", status=503)
+    payload = {}
+    if action == "settings":
+        payload = {key: request.POST.get(key, "") for key in ("mode", "time")}
+        if not site_updates.valid_schedule(payload["mode"], payload["time"]):
+            return HttpResponseBadRequest("升级设置无效。")
+    elif action == "upgrade":
+        revision = request.POST.get("revision", "")
+        if (state.get("recovery") or not re.fullmatch("[0-9a-f]{40}", revision)
+                or revision != state.get("latest") or revision == state.get("current")):
+            return HttpResponse("请重新核对版本与恢复状态。", status=409)
+        payload["revision"] = revision
+    try:
+        site_updates.enqueue(action, payload, request.user.pk)
+    except OSError:
+        return HttpResponse("升级请求未能写入。", status=503)
+    messages.success(request, "已提交到宿主机，刷新查看进度。")
+    return redirect("site-updates")
 
 
 @administrator_only

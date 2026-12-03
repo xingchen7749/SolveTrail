@@ -129,6 +129,10 @@ p { line-height: 1.65; }
 .workbench-panel header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-bottom: 1.15rem; margin-bottom: 1.3rem; border-bottom: 1px solid var(--line); }
 .workbench-panel h2, .console-dialog h2 { margin: 0; }
 .workbench-panel small { white-space: nowrap; }
+.update-details { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .65rem 1rem; margin: 0 0 1.25rem; }
+.update-details dt { color: var(--muted); }
+.update-details dd { margin: 0; overflow-wrap: anywhere; }
+.update-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-bottom: 1rem; }
 .console-dialog { width: min(68rem, calc(100% - 2rem)); max-width: none; height: min(45rem, 88dvh); max-height: 94dvh; padding: 0; border: 1px solid var(--line); border-radius: 16px; color: var(--ink); background: var(--card); box-shadow: 0 24px 80px #182e2433; }
 .console-dialog[open] { display: flex; flex-direction: column; }
 .console-dialog::backdrop { background: #18362965; }

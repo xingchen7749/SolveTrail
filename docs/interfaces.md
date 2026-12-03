@@ -86,6 +86,18 @@ Worker 在账号评分资料中保存完整的比赛历史，包含来源时间�
 
 `GET /admin-console/` 为站内只读管理员控制台，接受 GET 和 HEAD。匿名请求重定向至网站登录页并保留 `next`。普通用户访问返回 403。可选参数 `section` 取 `users`（默认）、`groups` 或 `activity`，分别显示账号总数与入口、组总数与入口、本人最近 10 条管理操作。
 
+「网站升级」使用独立入口 `/admin-console/site-updates/`，所有管理请求均校验登录管理员；管理员关联成员时仍以登录身份操作。写操作要求 CSRF，通过后写入宿主机请求队列并重定向至升级页。宿主机离线或无法提交时返回 503，请求方法错误返回 405。
+
+| 方法 | 路径（相对网站升级入口） | 输入和结果 |
+| --- | --- | --- |
+| GET | 空路径 | 升级控制台 |
+| GET | `status/` | JSON。含 `connected`、`schedule`；已安装时返回 `current`、`latest` 和 `message`，有记录时包含 `checked`、`last_result`、`phase` 和 `recovery` |
+| POST | `check/` | 请求检查固定主分支 |
+| POST | `upgrade/` | `revision` 为最近检查的完整小写 SHA；过期版本、已部署版本或恢复锁定返回 409，执行前再次核对远端 |
+| POST | `settings/` | `mode` 取 `auto`、`notify`、`off`；`time` 为北京时间 `HH:MM`，无效返回 400 |
+
+宿主机经 HTTPS Git fetch 读取 `https://github.com/xingchen7749/SolveTrail.git` 的 `refs/heads/main`，公开仓库无需平台账号凭据。远端不可用、提交分叉或演练失败时保留当前版本。容器内控制目录由部署覆盖文件设置 `SOLVETRAIL_UPDATE_DIR`。宿主机向本机映射端口发起 `GET /site-health/`，成功返回文本 `ready`，表示应用可查询已迁移的数据库与启用管理员。切换期间应用对其他路径返回 503，容器重建时可能暂时无法连接。[部署与恢复](site-updates.md)
+
 所有管理路径使用网站登录页 `/login/`，沿用控制台首页的权限校验。旧 `/admin/`、`/admin/login/` 和 `/admin/auth/…` 路由返回 404。写操作通过 POST 提交并校验 CSRF 令牌。管理操作及其日志在同一事务中保存。
 
 `POST /admin-console/member-link/` 接受表单字段 `member`，值为已启用普通成员的用户主键，空字符串表示解除。成功返回 302 并回到控制台。缺少字段或格式无效返回 400，目标不存在或不符合条件返回 404。此接口沿用管理员和 CSRF 校验，实际变更记入管理员本人的操作记录。
