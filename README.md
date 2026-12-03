@@ -20,6 +20,10 @@ docker compose up --build -d
 
 站点默认只监听本机端口。数据保存在 Compose 的 `training_data` 卷里。普通停机执行 `docker compose down`。
 
+### HTTPS 域名
+
+通过本机反向代理提供 HTTPS 时，在部署机器的 `.env` 中设置 `SOLVETRAIL_HTTPS_HOST=train.example.com`（换成实际域名），然后重新创建应用容器。保留 Web 端口的回环监听；代理应传递请求域名并用实际协议覆盖 `X-Forwarded-Proto`。该设置让 Django 接受这个域名并为会话和 CSRF Cookie 启用 Secure 属性。本机 HTTP 部署保留空值。
+
 ## 站内用户管理
 
 首次本地部署完成后，打开[网站登录页](http://127.0.0.1:8000/login/)，使用用户名 `admin` 和初始密码 `admin123` 登录训练总览。原 Django 后台 `/admin/` 已关闭。

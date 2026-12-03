@@ -8,6 +8,8 @@
 
 先将含本功能的基线提交合入官方 `main`，在干净的部署目录按 README 的「已有部署升级」停止旧服务并完成独立备份。确认该提交、已有 Compose 项目名、`training_data` 实际卷名及管理员凭据。以下命令均从此部署目录运行。安装命令从固定的官方仓库检出同一 SHA，构建带版本标记的镜像，创建受管 `compose.override.yaml`，保留现有数据库卷。已有自定义覆盖文件、数据库主版本或服务结构需人工适配。保留部署目录，单独使用另一个工作区开发。
 
+对于 ZIP 部署，先备份数据库、原 `.env` 和手改配置，再准备同名 Compose 项目的干净 Git 检出。原来在 `settings.py` 中添加的单一 HTTPS 域名可迁入 `.env` 的 `SOLVETRAIL_HTTPS_HOST`。接管前核对其他本地差异；接管后以原域名测试登录，并确认控制台连接。
+
 **Windows Docker Desktop** 使用 Linux 容器并启动 Docker Desktop。以下操作在同一个 PowerShell 会话执行，状态目录应位于本机 NTFS 用户目录。
 
 ```powershell

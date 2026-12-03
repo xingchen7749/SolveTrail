@@ -6,6 +6,12 @@ SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
 SOLVETRAIL_CREDENTIAL_KEY = os.getenv("SOLVETRAIL_CREDENTIAL_KEY", "")
 DEBUG = os.getenv("DJANGO_DEBUG") == "1"
 ALLOWED_HOSTS = ["localhost", "127.0.0.1", "[::1]", "testserver"]
+public_host = os.getenv("SOLVETRAIL_HTTPS_HOST", "").strip()
+if public_host:
+    ALLOWED_HOSTS.append(public_host)
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
 
 INSTALLED_APPS = [
     "django.contrib.admin.apps.SimpleAdminConfig",  # Existing LogEntry records and migrations.
