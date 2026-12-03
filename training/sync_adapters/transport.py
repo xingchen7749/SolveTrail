@@ -51,6 +51,16 @@ class QojContestLoginRequired(SyncError):
         super().__init__("QOJ 要求登录后访问比赛题目，请检查账号会话及比赛权限。")
 
 
+class LuoguRosterRestricted(SyncError):
+    def __init__(self):
+        super().__init__("洛谷比赛题单需要登录或比赛权限。")
+
+
+class PtaLoginRequired(SyncError):
+    def __init__(self):
+        super().__init__("PTA 拒绝匿名读取（HTTP 403），请保存本账号的 PTASession 后继续同步。")
+
+
 def qoj_contest_login_redirect(parts, location):
     if (not location or f"{parts.scheme}://{parts.netloc}" != QOJ or
             not re.fullmatch(r"/contest/[0-9]+/?", parts.path)):
@@ -114,7 +124,9 @@ class WebSyncClient:
             request_headers["Content-Type"] = "application/json"
         req = Request(url, data=body, headers=request_headers)
         try:
-            if anonymous_luogu and url == f"{LUOGU}/contest/list?_contentOnly=1&page=1" and session is None:
+            if (anonymous_luogu and session is None and platform == Platform.LUOGU and
+                    re.fullmatch(r"/contest/(?:list\?_contentOnly=1&page=[1-9][0-9]*|[0-9]+)", url[len(LUOGU):])
+                    and url.startswith(LUOGU)):
                 response = self.open_luogu_calendar(req, before_request, interval, rate_key)
             else:
                 response = self.opener.open(req, timeout=15)
@@ -127,8 +139,14 @@ class WebSyncClient:
             if (platform == Platform.QOJ and status in {301, 302, 303, 307, 308} and
                     qoj_contest_login_redirect(parts, location)):
                 raise QojContestLoginRequired() from None
+            if (platform == Platform.LUOGU and not session and anonymous_luogu and
+                    re.fullmatch(r"/contest/[0-9]+", parts.path) and status in {401, 403}):
+                raise LuoguRosterRestricted() from None
             if status == 429:
                 raise SyncError("请求过于频繁，请稍后重试。", retryable=True) from None
+            if platform == Platform.PTA and not session and status == 403 and re.fullmatch(
+                    r"/api/problem-sets/[0-9]+/users/[0-9]+/submissions", parts.path):
+                raise PtaLoginRequired() from None
             if 500 <= status < 600:
                 raise SyncError(f"平台服务暂时不可用（HTTP {status}）。", retryable=True) from None
             if session and (300 <= status < 400 or status in {401, 403}):

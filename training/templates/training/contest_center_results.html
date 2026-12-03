@@ -11,11 +11,11 @@
         <th scope="row">
           <a class="item-title" href="{{ row.contest.url }}" target="_blank" rel="noopener noreferrer">{{ row.contest.title }} ↗</a>
           <small>{{ row.series }}{% if row.year %} · {{ row.year }}{% endif %}{% if row.contest.account %} · {{ row.contest.account.handle }} 私有{% endif %}</small>
-          <small>{{ row.solved }} / {{ row.size }} AC{% if row.placeholders %} · 题目详情需登录{% elif row.pending %} · 题单核对中{% endif %}</small>
+          <small>{{ row.solved }} / {{ row.size }} AC{% if row.placeholders %} · 题目详情需登录{% elif row.pending %} · {% if archive_tracker %}题单待补全{% else %}题单核对中{% endif %}{% endif %}</small>
         </th>
         {% for task in row.cells %}
         <td>{% if task.url %}<a class="center-task {{ task.color }}{% if task.solved %} passed{% endif %}" href="{{ task.url }}" target="_blank" rel="noopener noreferrer" aria-label="{{ task.label }}{% if task.title %} {{ task.title }}{% endif %}{% if task.solved %}，已 AC{% endif %}{% if task.difficulty %}，难度 {{ task.difficulty }}{% endif %}" title="{{ task.title|default:task.label }}{% if task.difficulty %} · {{ task.difficulty }}{% endif %}{% if task.difficulty_source %} · {{ task.difficulty_source }}{% endif %}">
-          <strong>{{ task.label }}</strong>{% if task.solved %}<small class="center-ac" aria-hidden="true">✓</small>{% endif %}<small class="center-rating">{% if task.difficulty %}{{ task.difficulty }}{% else %}—{% endif %}</small>
+          <strong>{{ task.label }}</strong>{% if kind == "luogu" %}<small>{{ task.problem.key }}</small>{% endif %}{% if task.solved %}<small class="center-ac" aria-hidden="true">✓</small>{% endif %}<small class="center-rating">{% if task.difficulty %}{{ task.difficulty }}{% else %}—{% endif %}</small>
         </a>{% else %}<span class="center-task is-locked" title="{{ task.label }} · 题目详情需登录" aria-label="{{ task.label }}，题目详情需登录"><strong>{{ task.label }}</strong><small class="center-rating">—</small></span>{% endif %}</td>
         {% endfor %}
       </tr>

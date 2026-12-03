@@ -3,7 +3,7 @@ from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.utils import timezone
 
 from . import calendar_sources, catalog, contest_progress, tracker_sources
@@ -14,7 +14,7 @@ from .models import (CatalogJob, Contest, ContestCenterSource, ContestParticipat
                      PlatformAccount, Problem, ProblemMetadata, SyncJob)
 from .platforms import InputError, resolve_problem
 from .sync_adapters.common import SyncError, timestamp
-from .sync_adapters.transport import QojContestLoginRequired
+from .sync_adapters.transport import LuoguRosterRestricted, QojContestLoginRequired
 from .xcpc_metadata import qoj_updates
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
@@ -39,7 +39,13 @@ def queue_source(kind, platform, now=None, *, slot=None):
     cooldown = timedelta(seconds=60 if source.error else 900)
     if slot is None and source.attempted_at and now - source.attempted_at < cooldown:
         return False
-    job = catalog.enqueue(None, kind, platform)
+    state = None
+    if kind == TRACKER and platform in tracker_sources.ARCHIVE_PLATFORMS:
+        previous = CatalogJob.objects.filter(kind=kind, platform=platform, account__isnull=True).first()
+        if previous and previous.status == STATUS.FAILED and previous.state.get("page"):
+            state = previous.state.copy()
+            state.pop("failures", None)
+    job = catalog.enqueue(None, kind, platform, state=state)
     if job.attempt_id is None:
         source.attempted_at = now
         source.save(update_fields=["attempted_at"])
@@ -242,7 +248,92 @@ def cf_tracker_step(job, request, state):
     return publish, False
 
 
+def archive_index_step(job, request, state, now, refresh_head):
+    platform = job.platform
+    pending = state.setdefault("rosters", [])
+    page = state.get("page", 1)
+    reading = 1 if refresh_head else page
+    events, more = tracker_sources.archive_page(platform, request, reading)
+    keys = [event["key"] for event in events]
+    if more and reading > 1 and keys == state.get("last_page"):
+        raise SyncError("比赛目录分页未前进。")
+    if reading == 1:
+        state["head_at"] = now.timestamp()
+    if not refresh_head:
+        state.update(page=reading + 1 if more else 0, last_page=keys if more else [])
+    events = sorted((item for item in events if item["end"] <= now.timestamp()),
+                    key=lambda item: item["start"], reverse=True)
+    entries = [tracker_sources.header(platform, item["key"], item["title"], item["start"]) for item in events]
+    visible = Contest.objects.filter(platform=platform, key__in=keys, tracker_checked_at__isnull=False)
+    counts = {item["key"]: item["problem_count"] for item in events if item.get("problem_count")}
+    incomplete = list(visible.annotate(size=Count("tasks")).filter(key__in=counts).values_list("pk", "key", "size"))
+    stale = [pk for pk, key, size in incomplete if size < counts[key]]
+    visible = visible.exclude(pk__in=stale)
+    scopes = Q(account__isnull=True)
+    if job.account_id:
+        scopes |= Q(account_id=job.account_id)
+    checked = dict(visible.filter(scopes).values_list("key", "tracker_checked_at"))
+    queued = {item["key"] for item in pending}
+    upcoming = [item for item in events if item["key"] not in queued and
+                (item["key"] not in checked or
+                 (item["end"] >= (now - timedelta(days=7)).timestamp() and
+                  checked[item["key"]] < now - timedelta(days=1)))]
+    pending[:0] = upcoming
+
+    def publish_index():
+        if stale:
+            Contest.objects.filter(pk__in=stale, tracker_checked_at__lte=now).update(tracker_checked_at=None)
+        return 0 if job.account_id else len(publish_rosters(job, entries))
+
+    return publish_index, not pending and not state["page"]
+
+
+def archive_tracker_step(job, request, state):
+    platform = job.platform
+    pending = state.get("rosters")
+    now = timezone.now()
+    # Long backfills still pick up recently ended contests.
+    refresh_head = now.timestamp() - state.get("head_at", now.timestamp()) >= 12 * 3600
+    if refresh_head or (not pending and state.get("page", 1)):
+        return archive_index_step(job, request, state, now, refresh_head)
+    if not pending:
+        return lambda: 0, True
+    item = pending.pop(0)
+    key = item["key"]
+    try:
+        title, rows, complete = tracker_sources.archive_roster(platform, key, request, item.get("problem_count"))
+        if not rows and platform == Platform.LUOGU and not job.account_id:
+            return lambda: 0, False
+        identities = {resolve_problem(platform, row.key, row.url).key for row in rows}
+        if not rows or len(identities) != len(rows) or len({row.label for row in rows}) != len(rows):
+            raise SyncError("比赛题单待补全。")
+        previous = ContestProblem.objects.filter(contest__platform=platform, contest__key=key,
+                                                 contest__account_id=job.account_id)
+        if not set(previous.values_list("problem__key", flat=True)) <= identities:
+            raise SyncError("比赛题单缺少已收录的题目。")
+    except LuoguRosterRestricted:
+        return lambda: 0, False
+    except (SyncError, InputError, ValueError, AttributeError, KeyError, TypeError) as exc:
+        if isinstance(exc, SyncError) and exc.retryable and job.attempts < len(BACKOFF):
+            raise
+        # One inaccessible roster must not prevent subsequent pages from being published.
+        state.setdefault("failures", {})[key] = str(exc) if isinstance(exc, SyncError) else "比赛题单待补全。"
+        return lambda: 0, False
+
+    def publish():
+        entry = tracker_sources.header(platform, key, title if title != key else item["title"], item["start"])
+        entry["rows"] = rows  # Preserve the platform's roster order.
+        contest = publish_rosters(job, [entry])[key]
+        contest.tracker_checked_at = now if complete else None
+        contest.save(update_fields=["tracker_checked_at"])
+        return 1
+
+    return publish, False
+
+
 def tracker_step(job, request, state):
+    if job.platform in tracker_sources.ARCHIVE_PLATFORMS:
+        return archive_tracker_step(job, request, state)
     if job.platform == Platform.CODEFORCES:
         return cf_tracker_step(job, request, state)
     if job.platform == Platform.ATCODER:
@@ -441,7 +532,7 @@ def finish_step(job, publish, state, done, error="", *, retry=False):
         active.finished_at = now
         if not error:
             active.state = {}
-            if job.kind == TRACKER:
+            if job.kind == TRACKER and job.platform not in tracker_sources.ARCHIVE_PLATFORMS:
                 Contest.objects.filter(platform=job.platform, account_id=job.account_id, tracker_category__gt="").exclude(
                     tracker_seen_at=job.created_at).update(tracker_category="")
     else:
@@ -474,12 +565,17 @@ def run_center_job(job, client):
                 raise InputError("平台账号归属无效。")
             if job.kind == PROGRESS and job.platform in {Platform.NOWCODER, Platform.LUOGU}:
                 numeric_uid(account.handle)
+            if job.kind == TRACKER and job.platform == Platform.LUOGU and not account.encrypted_session:
+                raise InputError("请先保存洛谷账号会话。")
             if account.encrypted_session and job.platform in {Platform.LUOGU, Platform.QOJ}:
                 session = load_session(account)
 
         def request(url, *, private=False, **kwargs):
+            use_session = private or (job.kind == TRACKER and account and not kwargs.get("anonymous_luogu"))
+            if job.kind == TRACKER and job.platform == Platform.LUOGU and not account:
+                kwargs["anonymous_luogu"] = True
             return client.request(job.platform, url, before_request=heartbeat, **kwargs,
-                                  session=session if private or (job.kind == TRACKER and account) else None)
+                                  session=session if use_session else None)
 
         if job.kind == CALENDAR:
             items = calendar_sources.read_calendar(job.platform, request, now)

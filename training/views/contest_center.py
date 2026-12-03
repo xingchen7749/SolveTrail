@@ -11,13 +11,14 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
 from .. import calendar_sources, catalog, contest_center, contest_progress, sync, tracker_sources
-from ..contest_sources import contest_url
+from ..contest_sources import contest_url, problem_order
 from ..models import CatalogJob, ContestCenterSource, ContestParticipation, ContestProblem, Platform, PlatformAccount, Problem, ProblemMetadata, Record
 from ..platforms import InputError
 from .common import is_valid_site_pk, paginate, training_view
 
 PHASES = (("upcoming", "即将开始"), ("running", "进行中"), ("finished", "最近结束"), ("attended", "已参加"))
-TRACKERS = (("icpc", "ICPC / CCPC"), ("codeforces", "Codeforces"), ("atcoder", "AtCoder"), ("nowcoder", "牛客"))
+TRACKERS = tuple((key, "ICPC / CCPC" if key == "icpc" else platform.label)
+                 for key, platform in tracker_sources.KINDS.items())
 
 
 def timestamp_in_shanghai(value):
@@ -152,7 +153,7 @@ def tracker_context(request):
         category = ""
     query = request.GET.get("q", "").strip()[:100]
     contests = catalog.visible_contests(request.training_owner).filter(platform=platform, tracker_category__gt="")
-    if platform == Platform.QOJ:
+    if platform in (Platform.QOJ, Platform.LUOGU):
         public_keys = contests.filter(account__isnull=True).values("key")
         contests = catalog.visible_contests(request.training_owner).filter(platform=platform).filter(
             Q(tracker_category__gt="") | Q(account__isnull=False, key__in=public_keys))
@@ -178,6 +179,22 @@ def tracker_context(request):
     tasks = ContestProblem.objects.filter(contest_id__in=[row.pk for row in contests]).select_related("problem")
     for task in tasks:
         by_contest[task.contest_id].append(task)
+    if platform == Platform.LUOGU:
+        grouped = defaultdict(list)
+        for row in contests:
+            grouped[row.key].append(row)
+        contests = []
+        for variants in grouped.values():
+            variants.sort(key=lambda row: (bool(row.tracker_checked_at), len(by_contest[row.pk]),
+                                           row.account_id is None, row.pk), reverse=True)
+            best = variants[0]
+            if not best.tracker_checked_at and len(variants) > 1:
+                slots = {}
+                for row in variants:
+                    for task in by_contest[row.pk]:
+                        slots.setdefault(task.label, task)
+                by_contest[best.pk] = sorted(slots.values(), key=problem_order)
+            contests.append(best)
     shared = defaultdict(set)
     if platform == Platform.CODEFORCES:
         for task in tasks:
@@ -190,7 +207,7 @@ def tracker_context(request):
     for contest in contests:
         items = by_contest[contest.pk]
         public_row = public.get(contest.key)
-        if (not contest.account_id and (account or (platform == Platform.QOJ and not items)) and
+        if (platform == Platform.QOJ and not contest.account_id and (account or not items) and
                 by_contest_for_account(private[contest.key], by_contest)):
             continue
         if contest.account_id and public_row and not items:
@@ -207,9 +224,9 @@ def tracker_context(request):
         if category and category != series:
             continue
         if query and not search_matches(query, contest.title, series, " ".join(labels),
-                                        " ".join(f"{task.label} {task.title}" for task in items)):
+                                        " ".join(f"{task.label} {task.title} {task.problem.key}" for task in items)):
             continue
-        solved = accepted[contest.account_id or 0]
+        solved = accepted[0 if platform == Platform.LUOGU else contest.account_id or 0]
         for task in items:
             problem = task.problem.canonical_id or task.problem_id
             task.solved = (problem in solved or task.tracker_equivalent_id in solved or
@@ -226,7 +243,8 @@ def tracker_context(request):
             for tasks_at_label in by_label.values():
                 cells.extend(tasks_at_label)
         placeholders = len(cells) - len(items)
-        pending = bool(placeholders) or not items or (platform == Platform.CODEFORCES and not contest.tracker_checked_at)
+        pending = bool(placeholders) or not items or (
+            platform in (Platform.CODEFORCES, *tracker_sources.ARCHIVE_PLATFORMS) and not contest.tracker_checked_at)
         year = contest.tracker_start.year if contest.tracker_start else next(
             (int(word) for word in contest.title.split() if len(word) == 4 and word.isascii() and
              word.isdecimal() and word.startswith("20")), 0)
@@ -240,7 +258,7 @@ def tracker_context(request):
     add_difficulty(page_tasks, platform)
     columns = max((row["size"] for row in page_obj), default=0)
 
-    return {"kind": kind, "tracker_platform": platform, "trackers": TRACKERS, "accounts": accounts,
+    return {"kind": kind, "archive_tracker": platform in tracker_sources.ARCHIVE_PLATFORMS, "tracker_platform": platform, "trackers": TRACKERS, "accounts": accounts,
             "account": account_value, "categories": categories, "category": category, "q": query,
             "page_obj": page_obj, "columns": range(1, columns + 1),
             "completed": sum(not row["pending"] and row["size"] == row["solved"] for row in rows),
@@ -411,7 +429,7 @@ def action(request):
                     params[field] = value
             if name == "tracker":
                 count = int(contest_center.queue_source(contest_center.TRACKER, platform))
-                if platform == Platform.QOJ:
+                if platform in (Platform.QOJ, Platform.LUOGU):
                     for account in accounts.exclude(encrypted_session=""):
                         catalog.enqueue(request.user, contest_center.TRACKER, platform, account=account)
                         count += 1

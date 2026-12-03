@@ -4,7 +4,7 @@ from urllib.parse import urlsplit, urljoin
 
 from .catalog_sources import (
     ATCODER_RESOURCES, CF_API, LARGE_RESPONSE, LENTILLE, CatalogRow, atcoder_contests, atcoder_problems,
-    atcoder_row, cf_problems, cf_row, pages,
+    atcoder_row, cf_problems, cf_row, difficulty, pages,
 )
 from .models import Platform
 from .platforms import InputError
@@ -165,6 +165,23 @@ def qoj_contest(key, request):
     return parser.title.strip().removesuffix(" - QOJ.ac") or key, list(rows.values())
 
 
+def luogu_roster(data, key, expected_count=None):
+    meta = data.get("contest") or {}
+    if str(meta.get("id", key)) != key:
+        raise SyncError("洛谷比赛编号不匹配。")
+    problems = response_rows(data.get("contestProblems", data.get("problems")))
+    rows = []
+    for i, item in enumerate(problems, 1):
+        row = item.get("problem") or item
+        if not row.get("pid"):
+            continue
+        rows.append(CatalogRow(row["pid"], row.get("title") or row.get("name") or row["pid"],
+                               label=str(item.get("no") or i), difficulty=difficulty(row.get("difficulty")),
+                               scale="洛谷"))
+    counts = [len(problems), *[n for n in (expected_count, meta.get("problemCount")) if type(n) is int]]
+    return meta.get("name") or key, rows, bool(rows) and len(rows) >= max(counts)
+
+
 def contest_questions(platform, key, request):
     if platform == Platform.CODEFORCES:
         title = next((r["name"] for r in cf_index(request) if str(r["id"]) == key), key)
@@ -194,16 +211,19 @@ def contest_questions(platform, key, request):
         return meta.get("name") or key, rows
     if platform == Platform.LUOGU:
         data = luogu_payload(request(f"{LUOGU}/contest/{key}", headers=LENTILLE))
-        rows = []
-        for i, item in enumerate(response_rows(data.get("contestProblems", data.get("problems"))), 1):
-            row = item.get("problem") or item
-            rows.append(CatalogRow(row["pid"], row.get("title") or row.get("name") or row["pid"],
-                                   label=str(item.get("no") or i)))
-        return nested(data, "contest", "name") or key, rows
+        title, rows, complete = luogu_roster(data, key)
+        if not complete:
+            raise SyncError("洛谷比赛题单待补全。")
+        return title, rows
     if platform in {Platform.LEETCODE_CN, Platform.LEETCODE}:
         data = request(f"{CONTEST_HOSTS[platform]}/contest/api/info/{key}/")
-        return nested(data, "contest", "title") or key, [
-            CatalogRow(r["title_slug"], r["title"], label=f"Q{i}")
+        meta = data.get("contest") or {}
+        if meta.get("title_slug", key) != key or meta.get("is_virtual") or meta.get("is_private"):
+            raise SyncError("力扣比赛标识与公开正式比赛不匹配。")
+        levels = {1: "简单", 2: "中等", 3: "困难"}
+        return meta.get("title") or key, [
+            CatalogRow(r["title_slug"], r["title"], label=f"Q{i}", difficulty=levels.get(r.get("difficulty"), ""),
+                       scale=Platform(platform).label)
             for i, r in enumerate(response_rows(nested(data, "questions")), 1)
         ]
     return qoj_contest(key, request)

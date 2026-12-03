@@ -105,10 +105,46 @@ def atcoder_events(request):
     return result
 
 
-def read_calendar(platform, request, now):
+def archive_events(platform, request, page=1):
     host = CONTEST_HOSTS[platform]
+    more = False
+    if platform == Platform.LUOGU:
+        data = luogu_payload(request(f"{host}/contest/list?_contentOnly=1&page={page}", headers=LENTILLE,
+                                     anonymous_luogu=True))
+        listing = data["contests"]
+        rows = response_rows(listing["result"])
+        if "count" in listing:
+            per_page = int(listing.get("perPage") or len(rows) or 1)
+            more = page * per_page < int(listing["count"])
+        convert = lambda r: {**event(platform, r["id"], r["name"], r["startTime"], end=r["endTime"]),
+                             "problem_count": r.get("problemCount")}
+    else:
+        rows = response_rows(nested(request(f"{host}/contest/api/list/", max_bytes=16 * 1024 * 1024), "contests"))
+        convert = lambda r: (None if r.get("is_virtual") or r.get("is_private") else
+                             event(platform, r["title_slug"], r["title"], r["start_time"], duration=r["duration"]))
+    events = parse_events(rows, convert)
+    if not events and (more or page == 1):
+        raise SyncError("比赛目录未返回可识别的场次。")
+    return events, more
+
+
+def parse_events(rows, convert):
+    result = []
+    for row in rows:
+        try:
+            item = convert(row)
+        except (InputError, KeyError, ValueError, TypeError, OverflowError, OSError):
+            continue
+        if item:
+            result.append(item)
+    return result
+
+
+def read_calendar(platform, request, now):
     if platform == Platform.ATCODER:
         result = atcoder_events(request)
+    elif platform in (Platform.LUOGU, Platform.LEETCODE_CN, Platform.LEETCODE):
+        result, _ = archive_events(platform, request)
     else:
         if platform == Platform.CODEFORCES:
             rows = cf_index(request)
@@ -118,24 +154,9 @@ def read_calendar(platform, request, now):
             rows = NowcoderSchedule(request(f"{NOWCODER}/acm/contest/vip-index", text=True)).rows
             convert = lambda r: event(platform, r["contestId"], r["contestName"], r["contestStartTime"],
                                       end=r["contestEndTime"])
-        elif platform == Platform.LUOGU:
-            data = luogu_payload(request(f"{host}/contest/list?_contentOnly=1&page=1", headers=LENTILLE,
-                                         anonymous_luogu=True))
-            rows = response_rows(nested(data, "contests", "result"))
-            convert = lambda r: event(platform, r["id"], r["name"], r["startTime"], end=r["endTime"])
         else:
-            rows = response_rows(nested(request(f"{host}/contest/api/list/", max_bytes=16 * 1024 * 1024),
-                                        "contests"))
-            convert = lambda r: (None if r.get("is_virtual") else
-                                 event(platform, r["title_slug"], r["title"], r["start_time"], duration=r["duration"]))
-        result = []
-        for row in rows:
-            try:
-                item = convert(row)
-            except (InputError, KeyError, ValueError, TypeError, OverflowError, OSError):
-                continue
-            if item:
-                result.append(item)
+            raise InputError("不支持此赛事来源。")
+        result = parse_events(rows, convert)
     if not result:
         raise SyncError("赛程来源未返回可识别的比赛，已保留上次数据。")
     start, end = now.timestamp() - 7 * 86400, now.timestamp() + 90 * 86400

@@ -10,21 +10,29 @@
 <body class="{% if not user.is_authenticated %}signed-out{% endif %}">
 {% if user.is_authenticated %}
   {% with current=request.resolver_match.url_name %}
-  <aside class="rail">
-    <a class="brand" href="{% url 'dashboard' %}"><span class="brand-mark" aria-hidden="true">↗</span>SolveTrail</a>
-    <nav aria-label="主导航"{% if user.is_superuser %} class="with-console"{% endif %}>
-      <a href="{% url 'dashboard' %}" {% if current == 'dashboard' %}aria-current="page"{% endif %}><span aria-hidden="true">◫</span>训练总览</a>
-      <a href="{% url 'records' %}" {% if current == 'records' or current == 'problem' %}aria-current="page"{% endif %}><span aria-hidden="true">≡</span>过题记录</a>
-      <a href="{% url 'contest-center' %}" {% if current == 'contest-center' %}aria-current="page"{% endif %}><span aria-hidden="true">▦</span>赛事日程</a>
-      <a href="{% url 'tracker' %}" {% if current == 'tracker' %}aria-current="page"{% endif %}><span aria-hidden="true">▥</span>补题 Tracker</a>
-      <a href="{% url 'accounts' %}" {% if current == 'accounts' %}aria-current="page"{% endif %}><span aria-hidden="true">@</span>平台账号</a>
-      {% if user.is_superuser %}
-        <a class="console-link" href="{% url 'admin-console' %}" {% if current == 'admin-console' %}aria-current="page"{% elif current|slice:":6" == 'admin-' %}aria-current="location"{% endif %}><span aria-hidden="true">⚙</span>管理员控制台</a>
-      {% endif %}
+  <header class="mobile-bar">
+    <button class="nav-control" id="menu-open" type="button" aria-label="打开导航" aria-expanded="false" aria-controls="site-rail"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+    <a class="brand" href="{% url 'dashboard' %}">SolveTrail</a>
+  </header>
+  <div class="rail-backdrop" hidden></div>
+  <aside class="rail" id="site-rail" aria-label="网站导航">
+    <div class="rail-head">
+      <a class="brand" href="{% url 'dashboard' %}"><span class="brand-mark" aria-hidden="true">↗</span><span class="brand-name">SolveTrail</span></a>
+      <button class="nav-control" id="rail-toggle" type="button" aria-label="折叠侧栏" title="折叠侧栏" aria-expanded="true" aria-controls="site-rail"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18v14H3z M9 5v14"/></svg></button>
+      <button class="nav-control" id="menu-close" type="button" aria-label="关闭导航"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+    </div>
+    <nav aria-label="主导航">
+      <a href="{% url 'dashboard' %}" {% if current == 'dashboard' %}aria-current="page"{% endif %}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3.5 4h7v7h-7z M14 4h6.5v4H14z M14 12h6.5v8H14z M3.5 15h7v5h-7z"/></svg><span class="nav-label">训练总览</span></a>
+      <a href="{% url 'records' %}" {% if current == 'records' or current == 'problem' %}aria-current="page"{% endif %}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4h14v16H5z M9 9h6M9 13h6"/></svg><span class="nav-label">过题记录</span></a>
+      <a href="{% url 'contest-center' %}" {% if current == 'contest-center' %}aria-current="page"{% endif %}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3.5 6h17v14h-17z M3.5 10h17M8 3v5m8-5v5"/></svg><span class="nav-label">赛事日程</span></a>
+      <a href="{% url 'tracker' %}" {% if current == 'tracker' %}aria-current="page"{% endif %}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 19V5m0 14h16 M8 15v-3m5 3V9m5 6V6"/></svg><span class="nav-label">补题 Tracker</span></a>
+      <a href="{% url 'accounts' %}" {% if current == 'accounts' %}aria-current="page"{% endif %}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 14l-1 1a3 3 0 0 0 4 4l3-3a3 3 0 0 0 0-4 M16 10l1-1a3 3 0 0 0-4-4l-3 3a3 3 0 0 0 0 4"/></svg><span class="nav-label">平台账号</span></a>
+      {% if user.is_superuser %}<a class="console-link" href="{% url 'admin-console' %}" {% if current == 'admin-console' %}aria-current="page"{% elif current|slice:":6" == 'admin-' or current == 'site-updates' %}aria-current="location"{% endif %}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 8 3v5c0 5-4 8-8 10-4-2-8-5-8-10V6z M8 12l3 3 5-6"/></svg><span class="nav-label">管理员控制台</span></a>{% endif %}
     </nav>
     <div class="rail-footer">
+      <span class="avatar" aria-hidden="true" title="{{ user.get_username }}">{{ user.get_username|first|upper }}</span>
       <span class="username" title="{{ user.get_username }}">{{ user.get_username }}</span>
-      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="quiet" type="submit">退出</button></form>
+      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="nav-control" type="submit" aria-label="退出" title="退出"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4H5v16h5 M10 12h11m-4-4 4 4-4 4"/></svg></button></form>
     </div>
   </aside>
   {% endwith %}

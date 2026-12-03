@@ -1,3 +1,78 @@
+const rail = document.getElementById("site-rail");
+if (rail) {
+  const mobile = matchMedia("(max-width: 760px)");
+  const toggle = document.getElementById("rail-toggle");
+  const open = document.getElementById("menu-open");
+  const close = document.getElementById("menu-close");
+  const backdrop = document.querySelector(".rail-backdrop");
+  const bar = document.querySelector(".mobile-bar");
+  const main = document.getElementById("main");
+  const preference = "solvetrail.rail.collapsed";
+  let collapsed = false;
+  try { collapsed = localStorage.getItem(preference) === "true"; } catch {}
+  document.documentElement.classList.add("nav-ready");
+
+  function updateRail() {
+    document.body.classList.toggle("rail-compact", collapsed && !mobile.matches);
+    toggle.setAttribute("aria-expanded", String(!collapsed));
+    toggle.title = collapsed ? "展开侧栏" : "折叠侧栏";
+    toggle.setAttribute("aria-label", toggle.title);
+  }
+
+  function setDrawer(expanded) {
+    const returnFocus = !backdrop.hidden && !expanded;
+    backdrop.hidden = !expanded;
+    document.body.classList.toggle("drawer-open", expanded);
+    open.setAttribute("aria-expanded", String(expanded));
+    main.inert = bar.inert = expanded;
+    if (expanded) {
+      rail.setAttribute("role", "dialog");
+      rail.setAttribute("aria-modal", "true");
+      close.focus();
+    } else {
+      rail.removeAttribute("role");
+      rail.removeAttribute("aria-modal");
+      if (returnFocus) (mobile.matches ? open : toggle).focus();
+    }
+  }
+
+  toggle.addEventListener("click", () => {
+    collapsed = !collapsed;
+    updateRail();
+    try { localStorage.setItem(preference, String(collapsed)); } catch {}
+  });
+  open.addEventListener("click", () => setDrawer(true));
+  close.addEventListener("click", () => setDrawer(false));
+  backdrop.addEventListener("click", () => setDrawer(false));
+  rail.addEventListener("keydown", event => {
+    if (backdrop.hidden) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setDrawer(false);
+    } else if (event.key === "Tab") {
+      const first = rail.querySelector(".brand");
+      const last = rail.querySelector("button[type=submit]");
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+  });
+  mobile.addEventListener("change", () => {
+    setDrawer(false);
+    updateRail();
+  });
+  window.addEventListener("pageshow", () => {
+    try { collapsed = localStorage.getItem(preference) === "true"; } catch {}
+    setDrawer(false);
+    updateRail();
+  });
+  updateRail();
+}
+
 const syncCards = document.querySelectorAll("[data-sync-url]");
 
 const recordSearch = document.querySelector("[data-record-search]");

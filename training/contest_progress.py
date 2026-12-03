@@ -4,7 +4,7 @@ from urllib.parse import quote, urlencode
 
 from .calendar_sources import event
 from .catalog_sources import ATCODER_RESOURCES, CF_API, LARGE_RESPONSE, LENTILLE, CatalogRow
-from .contest_sources import CONTEST_HOSTS, Links, cf_index, contest_key, contest_questions, contest_url, luogu_payload, problem_order
+from .contest_sources import CONTEST_HOSTS, Links, cf_index, contest_key, contest_questions, contest_url, luogu_payload, luogu_roster, problem_order
 from .credentials import numeric_uid
 from .models import Platform
 from .platforms import InputError, resolve_problem
@@ -206,13 +206,7 @@ def lookup(platform, key, request, cached, hints, private=False):
     if platform == Platform.LUOGU:
         data = luogu_payload(request(f"{LUOGU}/contest/{key}", headers=LENTILLE, private=private))
         meta = data["contest"]
-        if str(meta.get("id") or key) != key:
-            raise SyncError("洛谷比赛编号不匹配。")
-        tasks = []
-        for i, item in enumerate(response_rows(data.get("contestProblems", data.get("problems"))), 1):
-            problem = item.get("problem") or item
-            tasks.append(CatalogRow(problem["pid"], problem.get("title") or problem.get("name") or problem["pid"],
-                                    label=str(item.get("no") or i)))
+        _, tasks, _ = luogu_roster(data, key)
         return event(platform, key, meta["name"], meta["startTime"], end=meta["endTime"]), tasks
     host = CONTEST_HOSTS[platform]
     data = request(f"{host}/contest/api/info/{key}/")

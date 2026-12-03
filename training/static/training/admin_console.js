@@ -27,6 +27,9 @@
     }
     const username = document.querySelector(".rail-footer .username");
     username.textContent = username.title = wrapper.dataset.username;
+    const avatar = document.querySelector(".rail-footer .avatar");
+    avatar.title = username.title;
+    avatar.textContent = Array.from(username.title)[0]?.toUpperCase() || "";
     return {pane, url: response.url, redirected: response.redirected,
             notice: doc.querySelector("[data-notice]")?.textContent || ""};
   }

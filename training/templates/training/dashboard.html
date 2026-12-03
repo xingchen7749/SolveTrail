@@ -2,22 +2,19 @@
 {% load static %}
 {% block title %}训练总览 · SolveTrail{% endblock %}
 {% block content %}
-<header class="page-head">
-  <div><h1>训练总览</h1><p>查看各平台的过题进度与每日归档。</p></div>
-</header>
+<header class="page-head"><h1>训练总览</h1></header>
 <div class="overview">
-  <section class="score-card">
-    <h2>累计过题</h2>
-    <strong class="score">{{ total }}</strong>
-    <dl class="score-meta"><div><dt>归档记录</dt><dd>{{ record_total }}</dd></div></dl>
-  </section>
-  <section class="panel platform-panel">
+  <dl class="training-totals">
+    <div><dt>累计过题</dt><dd>{{ total }}</dd></div>
+    <div><dt>归档记录</dt><dd>{{ record_total }}</dd></div>
+  </dl>
+  <section class="platform-panel">
     <h2>平台分布</h2>
-    <div class="platform-grid">
+    <dl class="platform-grid">
       {% for label, count in breakdown %}
-        <div class="platform-stat"><span>{{ label }}</span><strong>{{ count }}</strong></div>
+        <div class="platform-stat"><dt>{{ label }}</dt><dd>{{ count }}</dd></div>
       {% endfor %}
-    </div>
+    </dl>
   </section>
 </div>
 <section class="panel section-gap rating-chart" aria-labelledby="rating-title">

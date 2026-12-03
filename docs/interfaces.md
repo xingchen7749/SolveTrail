@@ -22,7 +22,7 @@
 | 代码源 | `GET bs.daimayuan.top/record` | Hydro JSON，按 `uidOrName` 和 `page` 读取练习提交。 | `sid` Cookie | [Hydro](../training/sync_adapters/hydro.py) |
 | DashOJ | `GET dashoj.com/record` | Hydro JSON，按 `uidOrName` 和 `page` 读取公开练习提交。 | 匿名 | [Hydro](../training/sync_adapters/hydro.py) |
 | 计蒜客 | `GET www.jisuanke.com/api/user/info`、`/api/contests`、`/api/contest/problems`、`/api/contest/submissions`、`/api/problems`、`/api/problem/submissions` | 核对会话 UUID，按参赛编号或练习题号读取提交。练习目录按 `status=passed` 和 `status=attempted` 查询。 | `s` 和 `JSKUSS` Cookie | [计蒜客](../training/sync_adapters/jisuanke.py) |
-| PTA | `GET pintia.cn/api/problem-sets/always-available`、`/api/problem-sets`、`/api/problem-sets/{set}/users/{uid}/submissions`、`passport.pintia.cn/api/u/current` | 读取公开或已加入题集。按题集和数字 UID 查询提交，用 `before` 续页。 | 公开模式匿名。已加入题集用 `PTASession` 并核对登录用户。 | [PTA](../training/sync_adapters/pta.py) |
+| PTA | `GET pintia.cn/api/problem-sets/always-available`、`/api/problem-sets`、`/api/problem-sets/{set}/users/{uid}/submissions`、`passport.pintia.cn/api/u/current` | 读取公开或已加入题集。按题集和数字 UID 查询提交，用 `before` 续页。 | 公开题集先匿名读取。提交接口返回 403 时，用已保存的 `PTASession` 核对 UID 后重读当前页，后续分页沿用该会话。没有会话时提示保存后继续同步。已加入题集使用会话并核对 UID。 | [PTA](../training/sync_adapters/pta.py) |
 | VJudge | `GET vjudge.net/status/data` | 按 `un` 查询公开提交，使用 `draw`、`start` 和 `length` 分页。 | 匿名。站点拒绝读取时，同步任务显示平台错误。 | [VJudge](../training/sync_adapters/vjudge.py) |
 
 LeetCode 国际站公开同步和登录同步分别保存进度。相同账号、题目、提交时间和结果的记录合并，保留公开与登录两种来源。
@@ -37,7 +37,7 @@ Worker 在提交归档结束、无需等待自动重试时，使用同一个平�
 | AtCoder | `GET atcoder.jp/users/{handle}/history/json` | 按结束时间统计 `IsRated=true` 的比赛。空列表时通过 `GET /users/{handle}` 核实账号。 |
 | 牛客 | `GET ac.nowcoder.com/acm/contest/rating-history` | 传 `uid`，按比赛去重，读取评分变化历史。 |
 | 洛谷 | `GET www.luogu.com.cn/user/{uid}` | 使用 `x-lentille-request: content-only`，核对 UID 后读取 `elo` 历史。 |
-| 力扣两站 | `POST leetcode.cn/graphql/noj-go/`、`POST leetcode.com/graphql/` | 查询 `userContestRankingHistory`。中国站使用 `userSlug`，国际站使用 `username`，各站按已参赛场次独立统计。 |
+| 力扣两站 | `POST leetcode.cn/graphql/noj-go/`、`POST leetcode.com/graphql/` | 同时查询 `userContestRanking` 和 `userContestRankingHistory`。中国站使用 `userSlug`，国际站使用 `username`。历史显式为 `null` 且排名为 `null` 或参赛计数为 0 时按空历史处理。有参赛计数但缺少历史明细时报告比赛资料不完整。 |
 
 Worker 在账号评分资料中保存完整的比赛历史，包含来源时间、名称、赛后分以及可取得的比赛标识和赛前分。Codeforces 使用评分更新时间，AtCoder 使用比赛结束时间，力扣两站使用开赛时间。AtCoder 明确未计分的参赛场次单独保存。总览结合当前训练成员按账号核验的参赛记录绘图，账号卡片截取最近 20 场。旧资料在下次成功同步后补全。
 
@@ -193,18 +193,20 @@ Worker 在账号评分资料中保存完整的比赛历史，包含来源时间�
 
 - 站内旧比赛题单路径 `/contests/`、`/contests/{pk}/`、`/contests/refresh/` 和 `/contests/{pk}/save/` 返回 404。已入队的旧读取任务由 Worker 继续处理。
 - `GET /contest-center/` 读取赛事日程存储快照，支持 `phase=upcoming|running|finished|attended`、`platform`、`q`、`page`。旧地址 `/contest-center/?tab=tracker` 重定向到补题页。可用 `fragment=results` 只读取概览和结果区域的 HTML。日程每页 12 场，筛选切换时从第一页读取。
-- `GET /tracker/` 读取补题矩阵存储快照，支持 `kind=icpc|codeforces|atcoder|nowcoder`、`category`、`account`、`q`、`page`，每页 20 场，筛选切换时从第一页读取。请求他人的账号返回 404。
+- `GET /tracker/` 读取补题矩阵存储快照，支持 `kind=icpc|codeforces|atcoder|nowcoder|luogu|leetcode-cn|leetcode`、`category`、`account`、`q`、`page`，每页 20 场，筛选切换时从第一页读取。请求他人的账号返回 404。
 - `POST /contest-center/actions/` 接收表单参数 `action`。取值 `calendar` 刷新日程，`progress` 同步本人参赛历史，`verify` 接收 `url` 并按比赛域名与绑定账号匹配。`tracker` 刷新矩阵，`sync` 同步过题归档，两者均接收 `kind` 和可选的本人 `account`。POST 启用 CSRF 防护，提交完成后重定向回对应页面（日程或补题）。操作地址的查询参数可保留当前的 phase、platform、q、category 和 page。
 - `GET /api/contest-center/status/` 返回 `sources`、`checks` 和 `active`。可加 `kind` 查询对应的矩阵目录和账号同步，否则返回日程及本人参赛核验。列表项提供状态、处理数量、相关时间和错误，账号任务含本人账号 ID（account），自动检查还附带日期和状态。
 - Worker 以每个平台的快照为单位更新。失败时保留最近成功的赛程和已经取得的题单或核验结果。自动检查按北京时间归日，同一账号一天最多两次自动重试，退避 5 分钟和 10 分钟。
 
-| 来源 | 新增的赛程及参赛请求 | 凭据 |
+| 来源 | 赛程、目录及参赛请求 | 凭据 |
 |---|---|---|
 | Codeforces | `GET /api/contest.list?gym=false`、`/api/user.rating?handle=…`、`/api/user.status`、`/api/contest.standings?contestId=…`、`/api/contest.status`。提交按 `from`、`count` 分页，单场提交带 `contestId` 和 `handle`。 | 公开 |
 | AtCoder | `GET atcoder.jp/contests/`、`/contests/archive`、`/users/{handle}/history/json`、`/contests/{key}/tasks`。提交镜像按用户名和时间游标读取。 | 公开 |
 | 牛客 | `GET ac.nowcoder.com/acm/contest/vip-index`、`/acm/contest/contest-info?id=…`。参赛历史和提交复用上文的 `contest-joined-history`、`status-list`。官方比赛链接为 `/acm/contest/{id}`。 | 公开 |
-| 洛谷 | `GET /contest/list?_contentOnly=1&page=1`、`/user/{uid}`、`/contest/{id}`、`/record/list?user={uid}&page=…`。公开日程可接受同地址的匿名会话响应。 | 提交及私有详情使用本人会话 |
+| 洛谷 | `GET /contest/list?_contentOnly=1&page={page}`、`/user/{uid}`、`/contest/{id}`、`/record/list?user={uid}&page=…`。日程读取第一页，Tracker 逐页读取；公开目录与公开详情可接受同地址的匿名会话响应。 | 提交及私有详情使用本人会话 |
 | 力扣两站 | 两站各读 `GET /contest/api/list/`、`/contest/api/info/{slug}/`、`/contest/api/ranking/{slug}/?pagination=…&region=global`。参赛历史用 `userContestRankingHistory`，中国站 `POST /graphql/noj-go/` 使用 `userSlug`，国际站 `POST /graphql/` 使用 `username`。 | 公开，按榜单账号及地区核对 |
 | QOJ | 使用 `/category/{id}` 读取 ICPC、CCPC 和省赛的公开题号。公共目录仅对缺少题号与链接的比赛请求 `/contest/{id}`，同站跳转 `/login` 时保留比赛并继续刷新。可核实题目的难度分档复用 XCPCIO 和 RankLand。 | 公共目录匿名读取，手动刷新可同时更新绑定账号可访问的详情 |
+
+洛谷及力扣两站的 Tracker 分批保存已结束的公开场次和题单。力扣中国站使用公开列表及详情接口，跳过虚拟和私有比赛。LeetCode 国际站通过匿名 `POST /graphql/` 的 `allContests` 读取公开目录，使用 `contest(titleSlug: $slug)` 获取题单，两步均排除虚拟场次。洛谷仅在手动刷新且账号有已保存会话时为该账号补取非公开详情。账号任务读取比赛列表时仍使用匿名请求。公开场次题单受限或不完整时保留比赛与已有题目；网络限流按任务断点退避重试。增量刷新保留此前收录的历史场次。
 
 牛客 Tracker 目录按原列表顺序展示题目，缺失题号时用数字展示顺序。归档匹配优先使用数字题目 ID，同条目录数据的练习链接 UUID 也可用于矩阵 AC 匹配。只有上游提供的比赛题号或对应比赛题目链接可以登记题位映射。已有映射冲突时，目录继续发布，并使用独立题目 ID。

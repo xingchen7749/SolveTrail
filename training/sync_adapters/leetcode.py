@@ -72,13 +72,24 @@ def ranking_history(request, platform, handle):
     china = platform == Platform.LEETCODE_CN
     host = LEETCODE if china else LEETCODE_GLOBAL
     argument = "userSlug" if china else "username"
-    query = ("query($u:String!){userContestRankingHistory(" + argument +
-             ":$u){attended rating ranking contest{title startTime}}}")
+    query = f"""query($u:String!) {{
+      userContestRanking({argument}:$u) {{ attendedContestsCount }}
+      userContestRankingHistory({argument}:$u) {{ attended rating ranking contest {{ title startTime }} }}
+    }}"""
     data = request(host + ("/graphql/noj-go/" if china else "/graphql/"),
                    data={"query": query, "variables": {"u": handle}})
     if nested(data, "errors"):
         raise SyncError("力扣比赛资料暂不可用。")
-    return response_rows(nested(data, "data", "userContestRankingHistory"))
+    result = nested(data, "data")
+    if isinstance(result, dict) and "userContestRankingHistory" in result:
+        history = result["userContestRankingHistory"]
+        if isinstance(history, list):
+            return history
+        if history is None and "userContestRanking" in result:
+            ranking = result["userContestRanking"]
+            if ranking is None or nested(ranking, "attendedContestsCount") == 0:
+                return []
+    raise SyncError("力扣比赛历史数据不完整。")
 
 
 def weekly_contest_slug(title):

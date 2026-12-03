@@ -6,6 +6,13 @@ from .common import SyncError, dated_pages, nested, parse_page, response_rows, s
 from .leetcode import LEETCODE_VERDICTS
 from .transport import LEETCODE_GLOBAL
 
+CONTEST_INDEX = """query {
+  allContests { title titleSlug startTime duration isVirtual }
+}"""
+CONTEST_ROSTER = """query($slug: String!) {
+  contest(titleSlug: $slug) { title titleSlug isVirtual questions { title titleSlug } }
+}"""
+
 PAGE_SIZE = 20
 VERDICTS = {label.casefold(): verdict for label, verdict in LEETCODE_VERDICTS.items()}
 RECENT_AC = """

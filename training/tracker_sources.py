@@ -1,19 +1,26 @@
-"""Competition rosters used by the four make-up matrices."""
+"""Competition rosters used by the make-up matrices."""
 from collections import Counter, defaultdict
 from html.parser import HTMLParser
 from math import exp
 import re
 
-from .catalog_sources import ATCODER_RESOURCES, CF_API, LARGE_RESPONSE, CatalogRow, atcoder_row, cf_problems, cf_row, difficulty
-from .contest_sources import Links, cf_index, contest_url, problem_order
+from .calendar_sources import archive_events, event, parse_events
+from .catalog_sources import ATCODER_RESOURCES, CF_API, LARGE_RESPONSE, LENTILLE, CatalogRow, atcoder_row, cf_problems, cf_row, difficulty
+from .contest_sources import Links, cf_index, contest_questions, contest_url, luogu_payload, luogu_roster, problem_order
 from .models import Platform
 from .platforms import InputError, from_url, resolve_problem
 from .sync_adapters.common import SyncError, nested, response_rows
+from .sync_adapters import leetcode_global
 from .sync_adapters.transport import QOJ
 
 KINDS = {"icpc": Platform.QOJ, "codeforces": Platform.CODEFORCES,
-         "atcoder": Platform.ATCODER, "nowcoder": Platform.NOWCODER}
+         "atcoder": Platform.ATCODER, "nowcoder": Platform.NOWCODER,
+         "luogu": Platform.LUOGU, "leetcode-cn": Platform.LEETCODE_CN, "leetcode": Platform.LEETCODE}
+ARCHIVE_PLATFORMS = (Platform.LUOGU, Platform.LEETCODE_CN, Platform.LEETCODE)
 CATEGORIES = {
+    Platform.LUOGU: ("公开赛",),
+    Platform.LEETCODE_CN: ("周赛", "双周赛", "其他"),
+    Platform.LEETCODE: ("周赛", "双周赛", "其他"),
     Platform.QOJ: ("ICPC", "CCPC", "省赛"),
     Platform.CODEFORCES: ("Div. 1", "Div. 1 + 2", "Div. 2", "Div. 3", "Div. 4", "Educational", "其他"),
     Platform.ATCODER: ("ABC", "ARC", "AGC", "AHC", "每日训练", "AWC", "其他"),
@@ -22,6 +29,12 @@ CATEGORIES = {
 
 
 def category(platform, key, title):
+    if platform == Platform.LUOGU:
+        return "公开赛"
+    if platform in (Platform.LEETCODE_CN, Platform.LEETCODE):
+        if key.startswith("weekly-contest-"):
+            return "周赛"
+        return "双周赛" if key.startswith("biweekly-contest-") else "其他"
     lower = title.casefold()
     if platform == Platform.CODEFORCES:
         if "educational" in lower:
@@ -48,6 +61,34 @@ def category(platform, key, title):
 def header(platform, key, title, start=None, rows=()):
     return {"key": str(key), "title": title, "start": start, "rows": sorted(rows, key=problem_order),
             "category": category(platform, str(key), title)}
+
+
+def archive_page(platform, request, page):
+    if platform != Platform.LEETCODE:
+        return archive_events(platform, request, page)
+    data = leetcode_global.graphql(request, leetcode_global.CONTEST_INDEX, {})
+    rows = response_rows(data.get("allContests"))
+    events = parse_events((row for row in rows if not row.get("isVirtual")),
+                          lambda r: event(platform, r["titleSlug"], r["title"], r["startTime"], duration=r["duration"]))
+    if not events:
+        raise SyncError("LeetCode 国际站目录未返回可识别的比赛。")
+    return events, False
+
+
+def archive_roster(platform, key, request, expected_count):
+    if platform == Platform.LEETCODE:
+        data = leetcode_global.graphql(request, leetcode_global.CONTEST_ROSTER, {"slug": key})
+        contest = data.get("contest") or {}
+        if contest.get("titleSlug") != key or contest.get("isVirtual"):
+            raise SyncError("力扣比赛标识与公开正式比赛不匹配。")
+        rows = [CatalogRow(row["titleSlug"], row["title"], label=f"Q{i}")
+                for i, row in enumerate(response_rows(contest.get("questions")), 1)]
+        return contest["title"], rows, bool(rows)
+    if platform == Platform.LUOGU:
+        data = luogu_payload(request(contest_url(platform, key), headers=LENTILLE))
+        return luogu_roster(data, key, expected_count)
+    title, rows = contest_questions(platform, key, request)
+    return title, rows, bool(rows)
 
 
 def cf_catalog(request):

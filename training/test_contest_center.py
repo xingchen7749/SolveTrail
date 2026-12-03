@@ -13,7 +13,7 @@ from . import calendar_sources, catalog, contest_center, contest_progress
 from .tests import archive_synced_entry
 from .archive import build_entry
 from .credentials import encrypt_session
-from .models import CatalogJob, Contest, ContestCenterSource, ContestParticipation, ContestProblem, Platform, PlatformAccount, Problem, SyncJob
+from .models import AdminMemberLink, CatalogJob, Contest, ContestCenterSource, ContestParticipation, ContestProblem, Platform, PlatformAccount, Problem, SyncJob
 from .sync_adapters.common import SyncError
 from .sync_adapters.transport import QojContestLoginRequired
 
@@ -92,8 +92,8 @@ class ContestCenterTests(TestCase):
         for url in (self.index, self.tracker):
             with self.subTest(url=url):
                 page = self.client.get(url)
-                self.assertContains(page, ">赛事日程</a>", count=1)
-                self.assertContains(page, ">补题 Tracker</a>", count=1)
+                self.assertContains(page, ">赛事日程</span></a>", count=1)
+                self.assertContains(page, ">补题 Tracker</span></a>", count=1)
                 self.assertNotContains(page, "比赛题单")
         for path in ("/contests/", "/contests/1/", "/contests/refresh/", "/contests/1/save/"):
             with self.subTest(path=path):
@@ -386,11 +386,148 @@ class ContestCenterTests(TestCase):
         contest_center.schedule_due(at)
         auto = CatalogJob.objects.get(kind=contest_center.PROGRESS)
         self.assertEqual((auto.account_id, str(auto.scheduled_for)), (account.pk, "2025-02-02"))
-        self.assertEqual(ContestCenterSource.objects.count(), 10)
+        self.assertEqual(ContestCenterSource.objects.count(), 13)
         six = before + timedelta(hours=2, minutes=2)
         contest_center.schedule_due(six)
         self.assertEqual(ContestCenterSource.objects.get(kind=contest_center.CALENDAR,
                          platform=Platform.CODEFORCES).scheduled_at, six - timedelta(minutes=1))
+
+    def test_leetcode_tracker_backfill_retry_and_regional_identity(self):
+        at = int(timezone.now().timestamp())
+        def event(slug, start, **flags):
+            return {"title": slug, "title_slug": slug, "start_time": start, "duration": 60, **flags}
+
+        past = event("weekly-contest-42", SECOND)
+        listing = {"contests": [event("future", at + 3600), event("live", at - 10),
+                                event("virtual", SECOND, is_virtual=True), event("private", SECOND, is_private=True),
+                                event("biweekly-contest-3", SECOND - 10000), past]}
+        for platform in (Platform.LEETCODE_CN, Platform.LEETCODE):
+            self.client.post(self.action, {"action": "tracker", "kind": platform})
+            def index_response(rows):
+                if platform == Platform.LEETCODE:
+                    return {"data": {"allContests": [
+                        {"titleSlug": row["title_slug"], "title": row["title"], "startTime": row["start_time"],
+                         "duration": row["duration"], "isVirtual": row.get("is_virtual", False)}
+                        for row in rows if not row.get("is_private")]}}
+                return {"contests": rows}
+            job, _ = self.run_next([index_response(listing["contests"])])
+            rows = Contest.objects.filter(platform=platform)
+            self.assertEqual(set(rows.values_list("tracker_category", flat=True)), {"周赛", "双周赛"})
+            self.assertEqual(rows.count(), 2)
+            self.run_next([SyncError("限流", retryable=True)])
+            job.refresh_from_db()
+            self.assertEqual(job.state["rosters"][0]["key"], past["title_slug"])
+            self.assertIsNotNone(job.next_attempt_at)
+            CatalogJob.objects.filter(pk=job.pk).update(next_attempt_at=timezone.now())
+            for key in ("weekly-contest-42", "biweekly-contest-3"):
+                if platform == Platform.LEETCODE:
+                    _, request = self.run_next([{"data": {"contest": {"titleSlug": key, "title": key, "questions": [
+                        {"titleSlug": "same-task", "title": "历史题目"}]}}}])
+                    self.assertEqual(request.call_args.kwargs["data"]["variables"], {"slug": key})
+                else:
+                    _, request = self.run_next([{"contest": {"title_slug": key}, "questions": [
+                        {"title_slug": "same-task", "title": "历史题目", "difficulty": 2}]}])
+                    self.assertIn(f"/contest/api/info/{key}/", request.call_args.args[1])
+            self.run_next([])
+            job.refresh_from_db()
+            self.assertEqual(job.status, SyncJob.Status.SUCCESS)
+            self.assertEqual(self.client.get(self.status, {"kind": platform}).json()["sources"][0]["status"],
+                             SyncJob.Status.SUCCESS)
+
+        archive_synced_entry(self.owner, build_entry(platform=Platform.LEETCODE_CN, key="same-task"))
+        for platform, solved in ((Platform.LEETCODE_CN, 1), (Platform.LEETCODE, 0)):
+            page = self.client.get(self.tracker, {"kind": platform, "category": "双周赛", "q": "历史题目"})
+            self.assertEqual((page.context["total_tasks"], page.context["completed"]), (1, solved))
+            self.assertContains(page, "中等" if platform == Platform.LEETCODE_CN else "—")
+            self.assertContains(page, "Q1")
+            self.assertContains(page, "biweekly-contest-3")
+
+            # The next index omits an old contest; cached rosters survive unchanged.
+            contest_center.queue_source(contest_center.TRACKER, platform, now=timezone.now() + timedelta(days=1))
+            job, _ = self.run_next([index_response([past])])
+            job.refresh_from_db()
+            self.assertEqual(job.status, SyncJob.Status.SUCCESS)
+            self.assertEqual(ContestProblem.objects.filter(contest__platform=platform).count(), 2)
+            self.assertContains(self.client.get(self.tracker, {"kind": platform}), "biweekly-contest-3")
+
+    def test_luogu_tracker_pages_resume_and_partial_roster_preserves_history(self):
+        platform = Platform.LUOGU
+        def listing(key, count=1):
+            return {"data": {"contests": {"count": 2, "perPage": 1, "result": [
+                {"id": key, "name": f"公开场次 {key}", "startTime": SECOND, "endTime": END, "problemCount": count}]}}}
+        def detail(key):
+            return {"data": {"contest": {"id": key}, "contestProblems": [
+                {"no": "A", "problem": {"pid": f"P{key}", "title": f"原题 {key}", "difficulty": 3}}]}}
+        self.client.post(self.action, {"action": "tracker", "kind": platform})
+        job, _ = self.run_next([listing(101)])
+        self.run_next([detail(101)])
+        # Simulate a worker disappearing after claiming the next page.
+        interrupted = catalog.claim_next()
+        CatalogJob.objects.filter(pk=interrupted.pk).update(heartbeat_at=timezone.now() - timedelta(hours=1))
+        _, request = self.run_next([listing(102)])
+        self.assertIn("page=2", request.call_args.args[1])
+        self.run_next([detail(102)])
+        self.run_next([])
+        job.refresh_from_db()
+        self.assertEqual(job.status, SyncJob.Status.SUCCESS)
+        archive_synced_entry(self.owner, build_entry(platform=platform, key="P101"))
+        params = {"kind": platform, "q": "P101"}
+        self.assertEqual(self.client.get(self.tracker, params).context["completed"], 1)
+        contest_center.queue_source(contest_center.TRACKER, platform, now=timezone.now() + timedelta(days=1))
+        self.run_next([listing(101, count=2)])
+        self.run_next([detail(101)])
+        self.run_next([listing(102)])
+        page = self.client.get(self.tracker, params)
+        self.assertContains(page, "原题 101")
+        self.assertContains(page, "题单待补全")
+        self.assertEqual((page.context["total_solved"], page.context["completed"]), (1, 0))
+        self.assertEqual(ContestProblem.objects.filter(contest__platform=platform).count(), 2)
+
+    def test_luogu_tracker_private_rosters_and_account_scope(self):
+        platform = Platform.LUOGU
+        one, two = self.account(platform, "101"), self.account(platform, "102")
+        listing = {"data": {"contests": {"result": [
+            {"id": 12, "name": "公开场次", "startTime": SECOND, "endTime": END, "problemCount": 2}]}}}
+        visible = {"no": "A", "problem": {"pid": "P101", "title": "公开题目"}}
+        secret = {"no": "B", "problem": {"pid": "P102", "title": "成员可见题目"}}
+        def roster(*tasks):
+            return {"data": {"contest": {"id": 12}, "contestProblems": list(tasks)}}
+
+        with self.settings(SOLVETRAIL_CREDENTIAL_KEY=Fernet.generate_key().decode()):
+            for account in (one, two):
+                account.encrypted_session = encrypt_session(account, {"_uid": account.handle, "__client_id": "test"})
+                account.save(update_fields=["encrypted_session"])
+            self.client.post(self.action, {"action": "tracker", "kind": platform})
+            jobs = CatalogJob.objects.order_by("pk")
+            self.assertEqual(list(jobs.values_list("account_id", flat=True)), [None, one.pk, two.pk])
+            for _ in range(3):
+                _, request = self.run_next([listing])
+                self.assertIsNone(request.call_args.kwargs["session"])
+            for account, tasks in ((None, [visible]), (one, [visible, secret]), (two, [visible])):
+                _, request = self.run_next([roster(*tasks)])
+                session = request.call_args.kwargs["session"]
+                self.assertEqual(session.account_id if session else None, account.pk if account else None)
+            for _ in range(3):
+                self.run_next([])
+
+        archive_synced_entry(self.owner, build_entry(platform=platform, key="P102", handle=one.handle))
+        archive_synced_entry(self.owner, build_entry(platform=platform, key="P101", handle=two.handle))
+        for account, size, solved, complete in (("", 2, 2, 1), (one.pk, 2, 1, 0), (two.pk, 1, 1, 0)):
+            page = self.client.get(self.tracker, {"kind": platform, "account": account})
+            self.assertEqual(len(page.context["page_obj"]), 1)
+            self.assertEqual((page.context["total_tasks"], page.context["total_solved"], page.context["completed"]),
+                             (size, solved, complete))
+        admin = get_user_model().objects.create_superuser("tracker-admin", password="test-pass")
+        AdminMemberLink.objects.create(administrator=admin, member=self.owner)
+        self.client.force_login(admin)
+        self.assertContains(self.client.get(self.tracker, {"kind": platform}), "成员可见题目")
+        self.assertEqual(self.client.post(self.action, {"kind": platform, "action": "tracker"}).status_code, 403)
+        self.client.force_login(self.other)
+        page = self.client.get(self.tracker, {"kind": platform})
+        self.assertNotContains(page, "成员可见题目")
+        self.assertNotContains(page, "/problem/P102")
+        self.assertContains(page, "题单待补全")
+        self.assertEqual(self.client.get(self.tracker, {"kind": platform, "account": one.pk}).status_code, 404)
 
     def test_atcoder_tracker_reuses_original_problem_and_contest_specific_label(self):
         platform = Platform.ATCODER

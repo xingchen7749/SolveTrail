@@ -10,6 +10,7 @@ from .credentials import encrypt_session
 from .models import Platform, Record
 from .sync import claim_next, enqueue, run_job
 from .sync_adapters.common import SyncError
+from .sync_adapters.transport import PtaLoginRequired
 from .test_platform_sync import KEY
 
 STAMP = 1767225600
@@ -85,6 +86,36 @@ class AdditionalSyncTests(TestCase):
         self.assertIsNone(client.request.call_args_list[1].kwargs["session"])
         self.assertEqual(set(Record.objects.values_list("verdict", flat=True)), {"AC", "WA"})
         self.assertTrue(Record.objects.first().problem.url.endswith("?problemSetProblemId=20"))
+
+    def test_pta_public_403_retries_same_page_after_identity_check(self):
+        account = self.account(Platform.PTA, "123", PTASession="fixture")
+        directory = {"problemSets": [{"id": "11"}]}
+        row = {"id": "50", "userId": "123", "problemSetProblemId": "20", "status": "ACCEPTED",
+               "submitAt": "2026-01-01T00:00:00Z"}
+        job, client = self.sync(account, directory, PtaLoginRequired(), {"id": "123"},
+                                {"submissions": [row], "hasBefore": True}, {"submissions": []},
+                                directory, {"id": "123"}, directory)
+        self.assertEqual(job.status, "success")
+        self.assertEqual(Record.objects.count(), 1)
+        calls = client.request.call_args_list
+        self.assertEqual(calls[1].args, calls[3].args)
+        self.assertIsNone(calls[1].kwargs["session"])
+        self.assertTrue(calls[2].args[1].endswith("/api/u/current"))
+        self.assertIn("before=50", calls[4].args[1])
+        self.assertTrue(all(call.kwargs["session"] for call in calls[2:5]))
+
+    def test_pta_public_403_blocks_without_matching_session(self):
+        account = self.account(Platform.PTA, "123")
+        directory = {"problemSets": [{"id": "11"}]}
+        job, client = self.sync(account, directory, PtaLoginRequired())
+        self.assertIn("PTASession", job.error)
+        self.assertEqual(client.request.call_count, 2)
+        account.encrypted_session = encrypt_session(account, {"PTASession": "fixture"})
+        account.save(update_fields=["encrypted_session"])
+        job, client = self.sync(account, directory, PtaLoginRequired(), {"id": "999"}, directory, {"id": "999"})
+        self.assertIn("不一致", job.source_state["pta-public"]["error"])
+        self.assertEqual(client.request.call_count, 5)
+        self.assertFalse(Record.objects.exists())
 
     def test_vjudge_and_original_problem_share_solved_count(self):
         native = archive_synced_entry(self.owner, build_entry(platform=Platform.CODEFORCES, key="1234A"))[0]

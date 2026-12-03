@@ -300,7 +300,12 @@ def read_source(job, client, source, state):
             return jisuanke_contests(request, account.handle, cursor)
         return jisuanke_practice(request, account.handle, cursor, cutoff)
     if source in {"pta-public", "pta-private"}:
-        return pta_pages(request, account.handle, cursor, cutoff, private=source == "pta-private")
+        def pta_session_request(url):
+            return client.request(account.platform, url, before_request=before_request, session=load_session(account))
+
+        fallback = pta_session_request if source == "pta-public" and account.encrypted_session else None
+        return pta_pages(request, account.handle, cursor, cutoff, private=source == "pta-private",
+                         session_request=fallback)
     if source == "vjudge":
         return vjudge_pages(request, account.handle, cursor, cutoff)
     return NOWCODER_READERS[source](request, account.handle, numeric_uid(account.handle), cursor, cutoff)

@@ -834,6 +834,22 @@ class AccountDeletionConcurrencyTests(TransactionTestCase):
 
 
 class RatingProfileTests(SimpleTestCase):
+    def test_leetcode_unrated_and_incomplete_history(self):
+        for platform in (Platform.LEETCODE_CN, Platform.LEETCODE):
+            read = RATING_READERS[platform]
+            for ranking in (None, {"attendedContestsCount": 0}):
+                result = {"userContestRanking": ranking, "userContestRankingHistory": None}
+                profile = read(Mock(return_value={"data": result}), handle="alice")
+                self.assertEqual((profile["contests"], profile["rating"], profile["history"]), (0, None, []))
+            for response in (
+                {"data": {"userContestRanking": None}},
+                {"data": {"userContestRankingHistory": None}},
+                {"data": {"userContestRanking": {"attendedContestsCount": 2}, "userContestRankingHistory": None}},
+                {"data": {"userContestRanking": None, "userContestRankingHistory": None}, "errors": [{"message": "error"}]},
+            ):
+                with self.subTest(platform=platform, response=response), self.assertRaises(SyncError):
+                    read(Mock(return_value=response), handle="alice")
+
     def test_all_sources_keep_full_history_and_contest_identifiers(self):
         indices = list(range(25))
         cf = [{"contestId": i + 1, "contestName": f"Round {i}", "newRating": i,
