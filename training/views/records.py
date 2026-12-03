@@ -8,7 +8,10 @@ from django.utils import timezone
 
 from ..activity import DEFAULT_PERIOD, ONE_DAY, PERIODS, activity_date, activity_heatmap, local_midnight
 from ..archive import VERDICT_LABELS
-from ..models import CatalogProblem, ContestParticipation, Platform, PlatformAccount, ProblemMetadata, Record
+from ..contest_sources import contest_url
+from ..models import (
+    CatalogProblem, Contest, ContestParticipation, Platform, PlatformAccount, ProblemMetadata, Record,
+)
 from ..platforms import InputError, from_url, resolve_problem
 from ..sync import RATING_READERS
 from .accounts import account_rows
@@ -73,6 +76,27 @@ def _set_problem_links(records):
             )
 
 
+def _tracker_details(account, keys):
+    if not keys:
+        return {}
+    rows = Contest.objects.filter(
+        Q(account__isnull=True) | Q(account=account), platform=account.platform,
+        key__in=keys, tracker_category__gt="",
+    ).values("key", "title", "url", "account_id")
+    public = {row["key"]: row for row in rows if row["account_id"] is None}
+    private = {row["key"]: row for row in rows if row["account_id"] is not None}
+    return {**private, **public}
+
+
+def _contest_link(platform, key):
+    if not key:
+        return ""
+    try:
+        return contest_url(platform, key)
+    except KeyError:
+        return ""
+
+
 def rating_series(account, participations):
     saved = getattr(account, "rating", None)
     profile = saved.profile if saved else {}
@@ -80,6 +104,21 @@ def rating_series(account, participations):
     ready = bool(saved and saved.updated_at and (not history or "time" in history[0]))
     rated = list(reversed(history)) if ready else []
     other = list(profile.get("other", []))
+    titles = {key: title for key, title, _start, _end in participations}
+    details = _tracker_details(account, {row.get("key") for row in rated + other if row.get("key")})
+
+    def with_meta(event):
+        item = dict(event)
+        key = item.get("key")
+        contest = details.get(key, {})
+        item["name"] = contest.get("title") or titles.get(key) or item.get("name", "")
+        url = contest.get("url") or _contest_link(account.platform, key)
+        if url:
+            item["url"] = url
+        return item
+
+    rated = [with_meta(row) for row in rated]
+    other = [with_meta(row) for row in other]
     events = rated + other
     keys = {row["key"] for row in events if row["key"]}
     unkeyed = Counter((row["name"], row["time"]) for row in events if not row["key"])
@@ -89,12 +128,17 @@ def rating_series(account, participations):
             continue
         times = {int(start.timestamp()), int(end.timestamp())}
         candidates = [(title, time) for time in times if unkeyed[title, time]]
-        matches.append((title, int(start.timestamp()), candidates))
-    claims = Counter(candidate for _, _, candidates in matches for candidate in candidates)
-    for title, time, candidates in matches:
+        matches.append((key, title, int(start.timestamp()), candidates))
+    claims = Counter(candidate for _, _, _, candidates in matches for candidate in candidates)
+    for key, title, time, candidates in matches:
         if len(candidates) == 1 and unkeyed[candidates[0]] == claims[candidates[0]] == 1:
             continue
-        other.append({"name": title, "time": time, "status": "暂无评分"})
+        contest = details.get(key, {})
+        item = {"name": contest.get("title") or title, "time": time, "status": "暂无评分"}
+        url = contest.get("url") or _contest_link(account.platform, key)
+        if url:
+            item["url"] = url
+        other.append(item)
     return {"id": account.pk, "label": str(account), "platform": account.platform,
             "rated": rated, "other": other, "ready": ready}
 

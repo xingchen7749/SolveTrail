@@ -31,16 +31,16 @@
   }
 
   function describe(event, previous) {
-    const parts = [event.name, dates.format(event.time * 1000)];
-    if (event.rating === undefined) parts.push(event.status);
+    const text = [dates.format(event.time * 1000)];
+    if (event.rating === undefined) text.push(event.status);
     else {
-      parts.push("赛后 Rating " + event.rating);
+      text.push("赛后 Rating " + event.rating);
       if (previous !== undefined) {
         const delta = event.rating - previous;
-        parts.push("涨跌 " + (delta > 0 ? "+" : "") + delta);
+        text.push("涨跌 " + (delta > 0 ? "+" : "") + delta);
       }
     }
-    return parts.join(" · ");
+    return {name: event.name, text: text.join(" · "), label: [event.name, ...text].join(" · ")};
   }
 
   function render() {
@@ -48,11 +48,11 @@
     const rated = data.rated;
     const extra = mode.value === "all" ? data.other : [];
     const points = rated.map((event, i) => ({
-      event, label: describe(event, rated[i - 1]?.rating ?? event.previous),
-    })).concat(extra.map(event => ({event, label: describe(event)})));
+      event, ...describe(event, rated[i - 1]?.rating ?? event.previous),
+    })).concat(extra.map(event => ({event, ...describe(event)})));
     points.sort((a, b) => a.event.time - b.event.time);
     svg.replaceChildren();
-    detail.textContent = "";
+    detail.replaceChildren();
     svg.toggleAttribute("hidden", !points.length);
     empty.hidden = Boolean(points.length);
     if (!points.length) {
@@ -108,7 +108,19 @@
       active?.classList.remove("active");
       active = point.node;
       active.classList.add("active");
-      detail.textContent = point.label;
+      detail.replaceChildren();
+      if (point.event.url) {
+        const link = document.createElement("a");
+        link.className = "item-title";
+        link.href = point.event.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = point.name + " ↗";
+        detail.append(link);
+      } else {
+        detail.append(document.createTextNode(point.name));
+      }
+      detail.append(document.createTextNode(" · " + point.text));
     }
     points.forEach((point, i) => {
       const {event, label} = point;

@@ -153,13 +153,64 @@ class PlatformSyncTests(TestCase):
         self.client.force_login(admin)
         page = self.client.get(reverse("dashboard"))
         chart, old = page.context["rating_series"]
-        self.assertEqual(chart["rated"], history[::-1])
-        self.assertEqual(chart["other"], [{"name": "Other round", "time": STAMP + 26, "status": "暂无评分"}])
+        self.assertEqual([row["name"] for row in chart["rated"]],
+                         ["Other title"] + [f"Round {i}" for i in range(2, 26)])
+        self.assertTrue(all(row["url"] == f"https://codeforces.com/contest/{row['key']}"
+                            for row in chart["rated"][:-1]))
+        self.assertNotIn("url", chart["rated"][-1])
+        self.assertEqual(chart["other"], [{"name": "Other round", "time": STAMP + 26, "status": "暂无评分",
+                                          "url": "https://codeforces.com/contest/26"}])
         self.assertFalse(old["ready"])
         self.assertNotContains(page, "private-admin")
         cards = self.client.get(reverse("accounts"))
         self.assertContains(cards, "Round 6</span>")
         self.assertNotContains(cards, "Round 5</span>")
+
+    def test_dashboard_rating_uses_tracker_title_and_link(self):
+        account, _ = get_account(self.owner, Platform.ATCODER, "chart-atcoder")
+        history = [
+            {"name": "ABC124", "rating": 1050, "time": STAMP + 1, "key": "abc124"},
+            {"name": "ABC123", "rating": 1000, "time": STAMP, "key": "abc123"},
+        ]
+        AccountRating.objects.create(account=account, profile={
+            "history": history,
+            "other": [{"name": "ABC125", "time": STAMP + 2, "key": "abc125", "status": "未计分"}],
+        }, updated_at=timezone.now())
+        for key, title in [
+            ("abc123", "AtCoder Beginner Contest 123"),
+            ("abc125", "AtCoder Beginner Contest 125"),
+        ]:
+            Contest.objects.create(
+                platform=Platform.ATCODER, key=key, title=title,
+                url=f"https://atcoder.jp/contests/{key}", tracker_category="ABC",
+            )
+        original = json.loads(json.dumps(account.rating.profile))
+        chart = self.client.get(reverse("dashboard")).context["rating_series"][0]
+        self.assertEqual(chart["rated"][0]["name"], "AtCoder Beginner Contest 123")
+        self.assertEqual(chart["rated"][0]["url"], "https://atcoder.jp/contests/abc123")
+        self.assertEqual(chart["rated"][1]["name"], "ABC124")
+        self.assertEqual(chart["rated"][1]["url"], "https://atcoder.jp/contests/abc124")
+        self.assertEqual(chart["other"][0]["name"], "AtCoder Beginner Contest 125")
+        self.assertEqual(chart["other"][0]["url"], "https://atcoder.jp/contests/abc125")
+        self.assertEqual(account.rating.profile, original)
+
+    def test_dashboard_rating_falls_back_and_skips_missing_keys(self):
+        account, _ = get_account(self.owner, Platform.CODEFORCES, "chart-fallback")
+        AccountRating.objects.create(account=account, profile={"history": [
+            {"name": "CF 100", "rating": 1500, "time": STAMP + 1, "key": "100"},
+            {"name": "CF 99", "rating": 1490, "time": STAMP, "key": ""},
+        ]}, updated_at=timezone.now())
+        start = datetime.fromtimestamp(STAMP, UTC)
+        ContestParticipation.objects.create(
+            account=account, key="100", title="Codeforces Round 100 (Div. 2)", attended=True,
+            starts_at=start, ends_at=start + timedelta(hours=1),
+        )
+        chart = self.client.get(reverse("dashboard")).context["rating_series"][0]
+        rated = {row["name"]: row for row in chart["rated"]}
+        self.assertEqual(rated["Codeforces Round 100 (Div. 2)"]["url"],
+                         "https://codeforces.com/contest/100")
+        self.assertNotIn("url", rated["CF 99"])
+        self.assertEqual(chart["other"], [])
 
     def test_platform_groups_scope_counts_and_validation(self):
         other = get_user_model().objects.create_user(username="other")
