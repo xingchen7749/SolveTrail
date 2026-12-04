@@ -13,6 +13,13 @@ if public_host:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
 
+DOMAIN_INGRESS = os.getenv("SOLVETRAIL_DOMAIN_INGRESS") == "1"
+if DOMAIN_INGRESS:
+    # DomainIngress validates the exact Host against the coordinator's atomic route table.
+    ALLOWED_HOSTS = ["*"]
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = True
+
 INSTALLED_APPS = [
     "django.contrib.admin.apps.SimpleAdminConfig",  # Existing LogEntry records and migrations.
     "django.contrib.auth",
@@ -23,6 +30,7 @@ INSTALLED_APPS = [
     "training",
 ]
 MIDDLEWARE = [
+    "training.site_updates.DomainIngress",
     "training.site_updates.UpdateMaintenance",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",

@@ -1,6 +1,9 @@
 from functools import wraps
 import re
 
+from django.conf import settings
+from deploy.site_domains import ACTIONS, ROLES, domain_name
+
 from django.contrib import messages
 from django.contrib.admin.models import ADDITION, CHANGE, DELETION, LogEntry
 from django.contrib.auth import get_user_model, update_session_auth_hash
@@ -58,6 +61,56 @@ def site_updates_page(request):
 @require_http_methods(["GET"])
 def site_update_status(request):
     return JsonResponse(site_updates.summary())
+
+
+@administrator_only
+@require_http_methods(["GET"])
+def domains_page(request):
+    state = site_updates.domain_summary()
+    candidate = (state.get("pending") or {}).get("name")
+    can_confirm = settings.DOMAIN_INGRESS and request.is_secure() and request.get_host().lower().removesuffix(":443") == candidate
+    return render(request, "training/admin_console.html",
+                  {"section": "domains", "domains": state, "can_confirm": can_confirm})
+
+
+@administrator_only
+@require_http_methods(["GET"])
+def domains_status(request):
+    return JsonResponse(site_updates.domain_summary())
+
+
+@administrator_only
+@require_http_methods(["POST"])
+def domain_action(request, action):
+    state = site_updates.domain_summary()
+    if not state["writable"]:
+        return HttpResponse("宿主机离线、正在维护或尚未启用域名管理。", status=503)
+    try:
+        name = domain_name(request.POST.get("name"))
+        revision = int(request.POST.get("revision", ""))
+    except (TypeError, ValueError):
+        return HttpResponseBadRequest("请输入完整域名并刷新页面。")
+    if action not in ACTIONS:
+        return HttpResponseBadRequest("未知域名操作。")
+    if revision != state["revision"]:
+        return HttpResponse("页面状态已更新，请刷新。", status=409)
+    role = request.POST.get("role", "independent")
+    old = request.POST.get("old", "independent")
+    if role not in ROLES or old not in (*ROLES, "disabled"):
+        return HttpResponseBadRequest("域名用途无效。")
+    if action == "confirm":
+        pending = state.get("pending") or {}
+        if (not settings.DOMAIN_INGRESS or not request.is_secure()
+                or request.get_host().lower().removesuffix(":443") != name
+                or pending.get("name") != name or pending.get("stage") != "confirm"):
+            raise PermissionDenied
+    try:
+        site_updates.enqueue("domain", dict(operation=action, name=name, revision=revision, role=role, old=old),
+                             request.user.pk)
+    except OSError:
+        return HttpResponse("域名请求未能写入。", status=503)
+    messages.success(request, "已提交域名请求，刷新查看结果。")
+    return redirect("domains")
 
 
 @administrator_only

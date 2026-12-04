@@ -309,6 +309,33 @@ class AdminConsoleTests(TestCase):
     def setUpTestData(cls):
         cls.owner = get_user_model().objects.create_superuser("owner", password="Example-owner!928")
 
+    def test_domain_console_permissions_and_requests(self):
+        url = reverse("domains")
+        status = reverse("domains-status")
+        add = reverse("domain-action", args=["add"])
+        self.assertRedirects(self.client.get(url), reverse("login") + "?next=" + url)
+        self.client.force_login(get_user_model().objects.create_user("viewer"))
+        self.assertEqual(self.client.get(status).status_code, 403)
+        self.assertEqual(self.client.post(add).status_code, 403)
+        self.client.force_login(self.owner)
+        with patch("training.site_updates.summary", return_value={"connected": True}):
+            self.assertContains(self.client.get(url), "安装支持域名管理")
+            self.assertEqual(self.client.post(add).status_code, 503)
+        data = dict(name="TRAIN.Example.COM.", role="independent", revision=3)
+        state = {"writable": True, "connected": True, "supported": True, "revision": 3, "rows": []}
+        with patch("training.site_updates.domain_summary", return_value=state), patch("training.site_updates.enqueue") as send:
+            self.assertContains(self.client.get(url), "添加并验证主域名")
+            self.assertEqual(self.client.get(status).json()["revision"], 3)
+            self.assertEqual(self.client.get(add).status_code, 405)
+            guarded = Client(enforce_csrf_checks=True)
+            guarded.force_login(self.owner)
+            self.assertEqual(guarded.post(add, data).status_code, 403)
+            self.assertEqual(self.client.post(add, dict(data, revision=2)).status_code, 409)
+            self.assertEqual(self.client.post(add, dict(data, name="https://example.org")).status_code, 400)
+            self.assertRedirects(self.client.post(add, data), url)
+            self.assertEqual(send.call_args.args[1]["name"], "train.example.com")
+            self.assertEqual(self.client.post(reverse("domain-action", args=["confirm"]), data).status_code, 403)
+
     def test_update_console_uses_login_identity_and_checked_revision(self):
         member = get_user_model().objects.create_user("sample")
         url = reverse("site-updates")

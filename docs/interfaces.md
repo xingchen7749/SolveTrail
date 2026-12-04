@@ -210,3 +210,20 @@ Worker 在账号评分资料中保存完整的比赛历史，包含来源时间�
 洛谷及力扣两站的 Tracker 分批保存已结束的公开场次和题单。力扣中国站使用公开列表及详情接口，跳过虚拟和私有比赛。LeetCode 国际站通过匿名 `POST /graphql/` 的 `allContests` 读取公开目录，使用 `contest(titleSlug: $slug)` 获取题单，两步均排除虚拟场次。洛谷仅在手动刷新且账号有已保存会话时为该账号补取非公开详情。账号任务读取比赛列表时仍使用匿名请求。公开场次题单受限或不完整时保留比赛与已有题目；网络限流按任务断点退避重试。增量刷新保留此前收录的历史场次。
 
 牛客 Tracker 目录按原列表顺序展示题目，缺失题号时用数字展示顺序。归档匹配优先使用数字题目 ID，同条目录数据的练习链接 UUID 也可用于矩阵 AC 匹配。只有上游提供的比赛题号或对应比赛题目链接可以登记题位映射。已有映射冲突时，目录继续发布，并使用独立题目 ID。
+
+## 域名与 HTTPS
+
+管理员页面 `GET /admin-console/domains/` 和只读 JSON `GET /admin-console/domains/status/` 显示宿主机连接、能力、代理模式、当前域名、配置版本、操作修订号、候选阶段、确认截止时间（Unix 秒）、最近检查得到的证书到期日期（UTC）及操作记录。离线时可查看已保存的状态。证书私钥及站点校验值不在 JSON 中。
+
+`POST /admin-console/domains/<action>/` 使用登录管理员身份和 CSRF。所有操作提交 `name` 和当前 `revision`。域名会规范为小写 ASCII，接受国际化域名；不接受 URL、IP、端口或通配符。
+
+| action | 用途及参数 |
+| --- | --- |
+| add、change | 添加或更改用途。表单 `role` 为 `independent` 或 `redirect`，首个域名自动成为候选主域名 |
+| promote、disable | 提升候选主域名、停用非主域名 |
+| confirm | 仅候选域名 HTTPS 管理员会话可提交。`old` 为 independent、redirect 或 disabled |
+| check、retry、cancel | 检测已启用域名、重试失败配置、取消候选配置 |
+
+写入队列后返回 302。宿主机按修订号忽略已消费的重复请求。页面过期返回 409，输入错误返回 400，权限或 CSRF 错误返回 403，方法错误返回 405，离线、维护或能力不匹配返回 503。阶段冲突和执行结果在页面和状态接口显示。
+
+宿主机对域名解析出的公网地址验证 TLS 主机名与信任链，访问固定的 `GET /.well-known/solvetrail-site` 核对站点，跳转入口还访问 `/records/?domain-check=1` 验证 Location。独立 HTTPS 后端只接受路由表中的 Host 和由可信代理覆盖的 HTTPS 协议头。跳转入口的 GET/HEAD 返回 302 并保留路径和查询，其他方法返回 405。

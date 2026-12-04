@@ -2,6 +2,17 @@
 
 管理员从「管理员控制台 → 网站升级」查看当前提交、远端提交、宿主机连接、上次检查和升级结果。点击「立即检查」后刷新页面。「升级到此版本」提交页面上看到的完整 SHA；远端再次变化时需要重新检查。启用后默认每天北京时间 04:00 自动检查并升级，可改为仅提醒、关闭或调整时间。安装当天保留给手动验收，从次日起自动运行。错过时刻会在当天恢复运行后补查一次。失败原因在页面显示，详细命令错误在宿主机的 `updater.log`。
 
+## 域名与 HTTPS
+
+初次安装宿主机程序时，在下文的 `install` 命令后追加 `--domains caddy` 或 `--domains external`。省略此参数仍可只安装网站升级。公开接入前先修改初始管理员密码，将 DNS 指向实际入口，并确认所有 A、AAAA 记录均可访问。
+
+- **受管 Caddy** 占用宿主机 TCP 80、443。Caddy 提供证书签发、续期和反向代理；私钥保存在 Compose 的 `domain_certs` 卷。其他站点已经占用这些端口时，请选择已有代理模式。
+- **已有代理** 在宿主机为 HTTPS 后端保留 `127.0.0.1:8443`（HTTP 上游）。在已有代理中配置证书，将所有待管理域名的请求转至此上游，保留原始 Host 并根据实际连接覆盖 X-Forwarded-Proto。同样转发验证路径以及跳转域名请求。外部代理自行续签证书。原本机 Web 端口用于本机登录和恢复。
+- 首次接管已有单域名时，先添加与 `SOLVETRAIL_HTTPS_HOST` 相同的域名。确认通过后，管理入口使用域名列表。页面验证会访问公网 DNS 和 HTTPS，部署主机需要能够访问这些地址。证书失败后可在原入口重试。30 分钟内未确认会撤销候选。等待确认时，网站升级保留在队列中。
+- 已安装升级程序的用户，先升级应用到含此功能的版本，停止计划任务或用户服务，更新私有目录内的 `site_updater.py`、`site_domains.py` 和 `audit.py`。用同一部署用户执行 `python site_updater.py enable-domains --home <原状态目录> --domains caddy`（或 external，脚本路径使用私有副本），成功后重新启动原服务。普通 Compose 部署先执行下文的接管步骤。
+- 宿主机私有目录中的 `domains.json` 保存已验证配置和未完成操作，`domains.log` 保存审计记录，`proxy/` 保存 Caddy 配置。升级备份包含域名状态、路由及受管代理配置和证书归档。人工恢复时停止协调器，使用同一次备份恢复 `domains.json`、`control/domain-routes.json` 和 `proxy/Caddyfile`。必要时将 domain-certs.tar 解包到原证书卷，重新加载 Caddy。保护备份与私钥。正常升级与回退复用同一证书卷。
+- 独立域名验收可设置 `RUN_DOMAIN_DOCKER_TESTS=1` 后执行 `python -m unittest deploy.test_domains -v`。测试使用临时 Compose 项目、测试域名和私有测试 CA。
+
 ## 接管现有 Compose 部署
 
 需要 Python 3.10+、Git、Docker Compose v2，以及宿主机访问 GitHub 和构建依赖的网络。使用运行当前 Compose 项目的同一账户、Docker 上下文、项目名和 `.env`。宿主机独占管理这个项目的容器和数据库。升级期间暂停其他部署脚本、定时写库程序和直接数据库写操作。
@@ -18,7 +29,7 @@ New-Item -ItemType Directory -Force $updateRoot | Out-Null
 $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 icacls $updateRoot /inheritance:r /grant:r ("*{0}:(OI)(CI)F" -f $sid) '*S-1-5-18:(OI)(CI)F'
 if ($LASTEXITCODE) { throw '无法设置备份目录权限' }
-Copy-Item deploy/site_updater.py,deploy/audit.py -Destination $updateRoot
+Copy-Item deploy/site_updater.py,deploy/site_domains.py,deploy/audit.py -Destination $updateRoot
 python "$updateRoot/site_updater.py" install --home "$updateRoot" --project "$PWD"
 if ($LASTEXITCODE) { throw '基线构建失败，请检查 updater.log' }
 docker compose up -d --no-build
@@ -34,7 +45,7 @@ if ($LASTEXITCODE) { throw '基线启动失败，请检查 migrate 日志' }
 set -eu
 update_root="$HOME/.local/share/solvetrail-updater"
 install -d -m 700 "$update_root"
-install -m 600 deploy/site_updater.py deploy/audit.py "$update_root/"
+install -m 600 deploy/site_updater.py deploy/site_domains.py deploy/audit.py "$update_root/"
 python3 "$update_root/site_updater.py" install --home "$update_root" --project "$PWD"
 docker compose up -d --no-build
 install -d "$HOME/.config/systemd/user"

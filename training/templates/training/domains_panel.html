@@ -1,0 +1,44 @@
+<header data-domain-status="{% url 'domains-status' %}" data-revision="{{ domains.revision|default_if_none:'' }}" data-connected="{{ domains.connected|yesno:'1,0' }}"><h2>域名与 HTTPS</h2><small>{% if domains.connected %}宿主机已连接{% else %}宿主机未连接{% endif %}</small></header>
+{% if not domains.connected %}<p role="status">请在部署主机启动 SolveTrail 宿主机程序，再刷新此页。</p>
+{% elif not domains.supported %}<p role="status">请按部署说明安装支持域名管理的宿主机程序，并选择 Caddy 或已有代理模式。</p>
+{% elif not domains.writable %}<p role="status">宿主机维护中，恢复后可修改。</p>{% endif %}
+{% if not domains.connected or not domains.supported %}
+<details><summary>查看宿主机接入步骤</summary>
+<p>首次安装时，在宿主机安装命令后追加 <code>--domains caddy</code> 或 <code>--domains external</code>。已有受管部署可使用 <code>enable-domains</code> 接入。</p>
+<p>已安装时，Windows 可在任务计划程序启动「SolveTrail Site Updater」；Linux 可运行 <code>systemctl --user start solvetrail-updater.service</code>。</p>
+<a href="https://github.com/xingchen7749/SolveTrail/blob/main/docs/site-updates.md" target="_blank" rel="noopener noreferrer">部署与恢复说明</a></details>{% endif %}
+{% if domains.legacy %}<p>现有 HTTPS 入口 <strong>{{ domains.legacy }}</strong>。请先添加并验证此域名以接管。</p>{% endif %}
+{% if domains.mode == 'external' %}<p>已有反向代理模式。TLS 入口应保留 Host、覆盖 X-Forwarded-Proto，并转发至 <code>http://127.0.0.1:8443</code>。</p>
+{% elif domains.mode == 'caddy' %}<p>受管 Caddy 自动签发和续期证书。请将域名解析到此服务器。</p>{% endif %}
+{% if domains.message %}<p role="status">{{ domains.message }}</p>{% endif %}
+{% if domains.pending %}{% with p=domains.pending %}
+<h3>待处理域名 · {{ p.name }}</h3>
+<p>{% if p.stage == 'confirm' %}请在 {{ p.confirm_until }} 前从新域名登录并确认。{% elif p.stage == 'failed' %}验证失败，原配置已恢复。{% elif p.stage == 'verify' %}正在验证 DNS、证书与站点响应。{% elif p.stage == 'rollback' %}正在恢复上次配置。{% else %}正在应用配置。{% endif %} {{ p.error }}</p>
+{% if domains.writable %}
+<form method="post" class="filters">{% csrf_token %}<input type="hidden" name="revision" value="{{ domains.revision }}"><input type="hidden" name="name" value="{{ p.name }}">
+{% if p.stage == 'confirm' %}
+{% if can_confirm %}
+{% if domains.primary %}<label>旧主域名 {{ domains.primary }}<select name="old"><option value="independent">保留为独立入口</option><option value="redirect">跳转到新主域名</option><option value="disabled">停用</option></select></label>{% endif %}
+<button formaction="{% url 'domain-action' 'confirm' %}">确认使用此主域名</button>
+{% else %}<a class="button" href="https://{{ p.name }}{% url 'domains' %}" target="_blank" rel="noopener noreferrer">从新域名登录确认</a>{% endif %}{% endif %}
+{% if p.stage == 'failed' %}<button formaction="{% url 'domain-action' 'retry' %}">重试</button>{% endif %}
+<button formaction="{% url 'domain-action' 'cancel' %}">取消变更</button></form>{% endif %}
+{% endwith %}{% endif %}
+{% for row in domains.rows %}
+<section><h3><a href="https://{{ row.name }}/" rel="noopener noreferrer" target="_blank">{{ row.name }}</a></h3><p>{% if row.role == 'primary' %}主域名{% elif row.role == 'redirect' %}跳转至 {{ domains.primary }}{% else %}独立入口{% endif %} · 最近检测 {{ row.check|default:"验证通过" }} · 证书有效至 {{ row.expiry|default:"待检测" }} UTC</p>
+{% if domains.writable and not domains.pending %}
+<form method="post" class="filters">{% csrf_token %}<input type="hidden" name="revision" value="{{ domains.revision }}"><input type="hidden" name="name" value="{{ row.name }}">
+<button formaction="{% url 'domain-action' 'check' %}">重新检测</button>
+{% if row.role != 'primary' %}
+<input type="hidden" name="role" value="{% if row.role == 'redirect' %}independent{% else %}redirect{% endif %}">
+<button formaction="{% url 'domain-action' 'change' %}">{% if row.role == 'redirect' %}改为独立入口{% else %}跳转到主域名{% endif %}</button>
+<button formaction="{% url 'domain-action' 'promote' %}">设为主域名</button>
+<button formaction="{% url 'domain-action' 'disable' %}">停用</button>{% endif %}</form>{% endif %}</section>
+{% endfor %}
+{% if domains.writable and not domains.pending %}
+<form class="filters" method="post" action="{% url 'domain-action' 'add' %}">{% csrf_token %}
+<input type="hidden" name="revision" value="{{ domains.revision }}">
+<label>新域名<input name="name" maxlength="253" required placeholder="train.example.com"></label>
+{% if domains.primary %}<label>用途<select name="role"><option value="independent">独立入口</option><option value="redirect">跳转到主域名</option></select></label>{% endif %}
+<button>添加并验证{% if not domains.primary %}主域名{% endif %}</button></form>{% endif %}
+{% if domains.history %}<details><summary>域名操作记录</summary><ul>{% for item in domains.history reversed %}<li>{{ item.time }} · 管理员 #{{ item.actor }} · {{ item.domain }} · {{ item.label }} {{ item.result }}</li>{% endfor %}</ul></details>{% endif %}

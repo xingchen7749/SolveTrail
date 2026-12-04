@@ -1,9 +1,11 @@
 import base64
+from contextlib import ExitStack
 from datetime import datetime, timedelta
 import os
 from pathlib import Path
 import secrets
 import shutil
+import ssl
 import subprocess
 import tempfile
 import unittest
@@ -11,6 +13,8 @@ from unittest.mock import patch
 import uuid
 
 from deploy import site_updater as updater
+from deploy import site_domains
+from deploy.test_domains import reachable
 
 
 def fixture_port():
@@ -71,7 +75,19 @@ class DeploymentTests(unittest.TestCase):
             home.mkdir()
             host = updater.Host(home)
             images = []
-            with patch.object(updater, "REPOSITORY", str(project)):
+            with ExitStack() as stack:
+                stack.enter_context(patch.object(updater, "REPOSITORY", str(project)))
+                production_overlay = updater.Host.overlay
+                def fixture_overlay(instance, revision):
+                    overlay = production_overlay(instance, revision)
+                    if "domain-proxy" in overlay["services"]:
+                        overlay["services"]["domain-proxy"]["ports"] = ["127.0.0.1::443"]
+                    return overlay
+                stack.enter_context(patch.object(updater.Host, "overlay", fixture_overlay))
+                original_config = site_domains.Domains.prepare_proxy
+                def fixture_proxy(instance, rows):
+                    return original_config(instance, rows).replace("admin localhost:2019", "admin localhost:2019\n local_certs")
+                stack.enter_context(patch.object(site_domains.Domains, "prepare_proxy", fixture_proxy))
                 try:
                     subprocess.run(["docker", "compose", "up", "-d", "db"], cwd=project, check=True)
                     host.install(project)
@@ -82,6 +98,26 @@ class DeploymentTests(unittest.TestCase):
                         host.baseline()
                     host.verify_app()
                     self.assertEqual(host.check(), host.state["current"])
+                    with patch.object(host, "check_ports"):
+                        host.enable_domains("caddy")
+                    manager = host.domains
+                    name = "upgrade.example.test"
+                    manager.request("add", {"name": name, "role": "independent", "revision": 0}, 1)
+                    manager.advance()
+                    def ca():
+                        return host.compose("exec", "-T", "domain-proxy", "cat", "/data/caddy/pki/authorities/local/root.crt")
+                    updater.wait_for(ca, 40, "fixture CA unavailable")
+                    context = ssl.create_default_context(cadata=ca())
+                    front = int(host.compose("port", "domain-proxy", "443").split(":")[-1])
+                    stack.enter_context(patch.object(site_domains, "public_addresses", side_effect=lambda _: reachable("127.0.0.1", front)))
+                    stack.enter_context(patch.object(site_domains.ssl, "create_default_context", return_value=context))
+                    def ready():
+                        manager.advance()
+                        return manager.data["pending"]["stage"] == "confirm"
+                    updater.wait_for(ready, 45, "candidate unavailable")
+                    manager.request("confirm", {"name": name, "revision": manager.data["revision"]}, 1)
+                    manager.advance()
+                    self.assertEqual(site_domains.primary(manager.data["active"]), name)
                     def shell(code):
                         return host.compose("exec", "-T", "web", "python", "manage.py", "shell", "-c", code)
                     shell(SEED)
@@ -96,6 +132,7 @@ class DeploymentTests(unittest.TestCase):
                     host.publish(last_day="", schedule={"mode": "auto", "time": "00:00"})
                     host.tick()
                     self.assertEqual(host.state["current"], target)
+                    manager.verify_active()
                     host.compose("restart", "web", "worker")
                     host.verify_app()
                     host.baseline()
@@ -138,6 +175,7 @@ class DeploymentTests(unittest.TestCase):
                         host.upgrade(latest)
                     host.baseline()
                     host.verify_app()
+                    manager.verify_active()
                     shell(VERIFY)
                     host.publish(phase="switching")
                     updater.Host(home).recover_interruption()

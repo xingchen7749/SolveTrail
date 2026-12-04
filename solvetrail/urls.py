@@ -4,6 +4,9 @@ from django.urls import path
 from training.views import accounts, admin_console, contest_center, discovery, records, registration
 
 urlpatterns = [
+    path("admin-console/domains/", admin_console.domains_page, name="domains"),
+    path("admin-console/domains/status/", admin_console.domains_status, name="domains-status"),
+    path("admin-console/domains/<str:action>/", admin_console.domain_action, name="domain-action"),
     path("site-health/", admin_console.site_health, name="site-health"),
     path("admin-console/site-updates/", admin_console.site_updates_page, name="site-updates"),
     path("admin-console/site-updates/status/", admin_console.site_update_status, name="site-update-status"),
