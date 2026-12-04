@@ -3,7 +3,10 @@ from django.urls import path
 
 from training.views import accounts, admin_console, contest_center, discovery, records, registration
 
+from training.views.appearance import appearance
+
 urlpatterns = [
+    path("settings/appearance/", appearance, name="appearance"),
     path("admin-console/domains/", admin_console.domains_page, name="domains"),
     path("admin-console/domains/status/", admin_console.domains_status, name="domains-status"),
     path("admin-console/domains/<str:action>/", admin_console.domain_action, name="domain-action"),

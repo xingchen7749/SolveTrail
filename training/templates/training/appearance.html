@@ -1,0 +1,41 @@
+{% extends "training/settings_base.html" %}
+{% load static %}
+{% block title %}外观 · SolveTrail{% endblock %}
+{% block settings_content %}
+<section class="appearance">
+  <h2>外观</h2>
+  <p>选择 SolveTrail 的显示模式与颜色。</p>
+  <form method="post" id="appearance-form">
+    {% csrf_token %}
+    {% if error %}<p class="message error" role="alert">{{ error }}</p>{% endif %}
+    <h2>视觉风格</h2>
+    <div class="appearance-row" role="group" aria-labelledby="mode-label">
+      <strong id="mode-label">颜色模式</strong>
+      <div class="mode-cards">
+        {% for key,label in modes.items %}
+        <label><input type="radio" name="mode" value="{{ key }}" {% if key == mode %}checked{% endif %}>
+          <span class="mode-preview {{ key }}" aria-hidden="true"></span>{{ label }}</label>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="appearance-row"><label for="preset">主题</label>
+      <select name="preset" id="preset">{% for key,label in presets.items %}<option value="{{ key }}" {% if key == preset %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+    </div>
+    {% for scheme,title,fields in groups %}
+    <fieldset data-scheme="{{ scheme }}"><legend>{{ title }}配色</legend>
+      {% for key,label,value,default in fields %}
+      <div class="appearance-row"><label for="{{ scheme }}_{{ key }}">{{ label }}</label>
+        <div class="color-entry"><input type="color" aria-label="{{ title }}{{ label }}取色器" hidden>
+          <input type="text" id="{{ scheme }}_{{ key }}" name="{{ scheme }}_{{ key }}" data-color="{{ key }}" value="{{ value }}" placeholder="{{ default }}" pattern="#[0-9a-fA-F]{6}" maxlength="7" spellcheck="false"></div>
+      </div>{% endfor %}
+    </fieldset>{% endfor %}
+    <noscript><p>留空使用主题预设颜色。</p></noscript>
+    <div class="appearance-actions">
+      <button type="button" data-reset hidden>恢复预设</button>
+      <button class="primary" type="submit">保存</button>
+    </div>
+  </form>
+</section>
+{{ palettes|json_script:"appearance-palettes" }}
+<script src="{% static 'training/appearance.js' %}" defer></script>
+{% endblock %}

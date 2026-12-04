@@ -3,6 +3,14 @@ from django.db import models
 from django.db.models import Q
 
 
+class AppearancePreference(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, primary_key=True, on_delete=models.CASCADE,
+                                related_name="appearance")
+    mode = models.CharField(max_length=8, default="system")
+    preset = models.CharField(max_length=12, default="solvetrail")
+    colors = models.JSONField(default=dict)
+
+
 class AdminMemberLink(models.Model):
     administrator = models.OneToOneField(settings.AUTH_USER_MODEL, primary_key=True, on_delete=models.CASCADE,
                                         related_name="+")

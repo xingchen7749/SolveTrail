@@ -49,7 +49,8 @@ Worker 在账号评分资料中保存完整的比赛历史，包含来源时间�
 | AtCoder Problems | `GET kenkoooo.com/atcoder/resources/problems.json`、`contests.json`、`contest-problem.json`、`problem-models.json`，获取比赛、题目关联与难度。 |
 | 洛谷 | `GET www.luogu.com.cn/contest/list`、`/contest/{id}`，获取比赛和题目。可选择本人会话读取单场比赛。 |
 | 牛客 | `GET ac.nowcoder.com/acm/contest/contest-info`、`/acm/contest/problem-list`、`www.nowcoder.com/problem/tracker/list`，获取比赛和题目。 |
-| 力扣两站 | 比赛目录与详情使用各自域名的 `GET /contest/api/list/` 与 `GET /contest/api/info/{slug}/`。 |
+| 力扣中国站 | 补题 Tracker 通过 `GET /contest/api/list/` 读取比赛目录，通过 `GET /contest/api/info/{slug}/` 读取题单。 |
+| LeetCode 国际站 | 补题 Tracker 通过匿名 `POST /graphql/` 查询 `allContests` 读取目录，再查询 `contest(titleSlug: $slug)` 读取题单。 |
 | QOJ | `GET qoj.ac/category/{id}` 获取比赛索引、公开题号和可用原题链接，`GET /contest/{id}` 获取比赛详情。登录后取得的详情发布到所选账号的私有比赛记录。 |
 | xcpcrating | `GET cdn.jsdelivr.net/gh/Hei-MaoM/xcpcrating@main/data/problem-catalog.json` 和 `problem-types/2023-present-all-qoj-v2.json`，读取题号映射和题型标签。 |
 | XCPCIO、RankLand | XCPCIO 使用 `GET api.github.com/repos/xcpcio/board-data/git/trees/main` 以及公开仓库中的 `config.json`、`team.json`、`run.json`。RankLand 使用 `GET rl.algoux.cn/api/v2/public/contests`、`/api/v2/public/files/{id}` 和受来源限制的榜单文件链接。 |
@@ -68,7 +69,9 @@ Worker 在账号评分资料中保存完整的比赛历史，包含来源时间�
 
 登录后通过 `GET /records/` 查看本人的提交。可选参数 `q` 去除首尾空白后取前 1000 个字符，按子串匹配题名、题号、平台标识、平台显示名或账号名，忽略大小写。可与 `platform`（平台标识）、`account`（本人账号 ID 或 `unassigned`）、`verdict`（判题结果）组合使用。页面显示全部匹配提交的总数，按北京时间归日，每页最多 7 组，`page` 选择页码。无提交时间的记录单列于末尾。访问他人账号返回 404。
 
-每条记录的题名链接到 `GET /catalog/{pk}/`。详情要求登录，只展示本人归档的提交来源。题目别名归入统一题目，本人没有该题记录时返回 404。原列表 `/catalog/`、刷新接口 `/catalog/refresh/` 和 `/catalog/metadata/` 均返回 404。能解析出有效原题网址时，页面提供在新标签页打开该网址的「查看原题 ↗」按钮。链接沿用训练总览的解析规则，保留已归档的比赛题目地址，已关联原平台的 VJudge 题目优先链接到原平台。
+过题记录列表中，题名链接到 `GET /catalog/{pk}/`。旁边的「查看原题 ↗」在能解析出原题网址时显示，点击后在新标签页打开。列表沿用训练总览的解析规则，保留已归档的比赛题目地址，已关联原平台的 VJudge 题目优先链接到原平台。
+
+题目详情要求登录，只展示当前训练成员归档的提交来源。题目别名归入统一题目，该成员没有该题记录时返回 404。详情页顶部的「打开原题 ↗」使用 `problem.url`，字段为空时隐藏。来源表中，每条提交有 `original_url` 时显示「原始链接 ↗」，为空时显示「—」。原列表 `/catalog/`、刷新接口 `/catalog/refresh/` 和 `/catalog/metadata/` 均返回 404。
 
 ## 登记平台账号
 
@@ -210,7 +213,7 @@ Worker 在账号评分资料中保存完整的比赛历史，包含来源时间�
 | AtCoder | `GET atcoder.jp/contests/`、`/contests/archive`、`/users/{handle}/history/json`、`/contests/{key}/tasks`。提交镜像按用户名和时间游标读取。 | 公开 |
 | 牛客 | `GET ac.nowcoder.com/acm/contest/vip-index`、`/acm/contest/contest-info?id=…`。参赛历史和提交复用上文的 `contest-joined-history`、`status-list`。官方比赛链接为 `/acm/contest/{id}`。 | 公开 |
 | 洛谷 | `GET /contest/list?_contentOnly=1&page={page}`、`/user/{uid}`、`/contest/{id}`、`/record/list?user={uid}&page=…`。日程读取第一页，Tracker 逐页读取；公开目录与公开详情可接受同地址的匿名会话响应。 | 提交及私有详情使用本人会话 |
-| 力扣两站 | 两站各读 `GET /contest/api/list/`、`/contest/api/info/{slug}/`、`/contest/api/ranking/{slug}/?pagination=…&region=global`。参赛历史用 `userContestRankingHistory`，中国站 `POST /graphql/noj-go/` 使用 `userSlug`，国际站 `POST /graphql/` 使用 `username`。 | 公开，按榜单账号及地区核对 |
+| 力扣两站 | 日程均读 `GET /contest/api/list/`。补题 Tracker 分站读取目录和题单，见[比赛目录与补题元数据](#比赛目录与补题元数据)。参赛历史查询 `userContestRankingHistory`，中国站向 `/graphql/noj-go/` 提交 `userSlug`，国际站向 `/graphql/` 提交 `username`，均为 POST。单场核验读取 `GET /contest/api/info/{slug}/` 及分页榜单 `GET /contest/api/ranking/{slug}/?pagination=…&region=global`。 | 公开，按榜单账号及地区核对 |
 | QOJ | 使用 `/category/{id}` 读取 ICPC、CCPC 和省赛的公开题号。公共目录仅对缺少题号与链接的比赛请求 `/contest/{id}`，同站跳转 `/login` 时保留比赛并继续刷新。可核实题目的难度分档复用 XCPCIO 和 RankLand。 | 公共目录匿名读取，手动刷新可同时更新绑定账号可访问的详情 |
 
 洛谷及力扣两站的 Tracker 分批保存已结束的公开场次和题单。力扣中国站使用公开列表及详情接口，跳过虚拟和私有比赛。LeetCode 国际站通过匿名 `POST /graphql/` 的 `allContests` 读取公开目录，使用 `contest(titleSlug: $slug)` 获取题单，两步均排除虚拟场次。洛谷仅在手动刷新且账号有已保存会话时为该账号补取非公开详情。账号任务读取比赛列表时仍使用匿名请求。公开场次题单受限或不完整时保留比赛与已有题目；网络限流按任务断点退避重试。增量刷新保留此前收录的历史场次。
@@ -233,3 +236,7 @@ Worker 在账号评分资料中保存完整的比赛历史，包含来源时间�
 写入队列后返回 302。宿主机按修订号忽略已消费的重复请求。页面过期返回 409，输入错误返回 400，权限或 CSRF 错误返回 403，方法错误返回 405，离线、维护或能力不匹配返回 503。阶段冲突和执行结果在页面和状态接口显示。
 
 宿主机对域名解析出的公网地址验证 TLS 主机名与信任链，访问固定的 `GET /.well-known/solvetrail-site` 核对站点，跳转入口还访问 `/records/?domain-check=1` 验证 Location。独立 HTTPS 后端只接受路由表中的 Host 和由可信代理覆盖的 HTTPS 协议头。跳转入口的 GET/HEAD 返回 302 并保留路径和查询，其他方法返回 405。
+
+## 个人外观
+
+`GET /settings/appearance/` 返回登录用户的外观表单。`POST` 需要登录会话与 CSRF 令牌。字段 `mode` 取 `system/light/dark`，`preset` 取 `solvetrail/chatgpt`。八个可选颜色字段由 `light_` 或 `dark_` 加 `accent`、`paper`、`ink`、`heatmap` 组成，值为 `#RRGGBB`，空值或省略表示使用预设。成功后重定向回设置页，输入无效时显示错误并保留已保存设置。

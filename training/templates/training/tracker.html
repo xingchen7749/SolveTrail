@@ -31,7 +31,7 @@
       <a href="{% querystring category=None page=None %}"{% if not category %} aria-current="page"{% endif %}>全部</a>
       {% for item in categories %}<a href="{% querystring category=item page=None %}"{% if category == item %} aria-current="page"{% endif %}>{{ item }}</a>{% endfor %}
     </nav>
-  <details class="center-status"{% if active or has_errors %} open{% endif %}>
+  <details class="center-status">
     <summary>后台更新状态</summary>
     <ul class="sync-sources" data-center-status aria-live="polite">
     {% for item in sources %}{% include 'training/contest_center_status_item.html' %}{% endfor %}

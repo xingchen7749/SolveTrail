@@ -1,0 +1,9 @@
+{% extends 'training/base.html' %}
+{% block content %}
+<header class="page-head workbench-heading"><h1>设置</h1></header>
+<nav class="workbench-nav" aria-label="设置栏目">
+  <a href="{% url 'accounts' %}"{% if request.resolver_match.url_name == 'accounts' %} aria-current="page"{% endif %}>平台账号</a>
+  <a href="{% url 'appearance' %}"{% if request.resolver_match.url_name == 'appearance' %} aria-current="page"{% endif %}>外观</a>
+</nav>
+{% block settings_content %}{% endblock %}
+{% endblock %}

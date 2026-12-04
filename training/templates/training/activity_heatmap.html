@@ -8,18 +8,6 @@
     </div>
   </div>
   <div id="activity-calendar">
-    <div class="activity-meta">
-      <p><span data-activity-label>{{ heatmap.selected.label }}</span>共 AC <strong data-activity-solved>{{ heatmap.selected.solved }}</strong> 题 · 归档 <strong data-activity-archived>{{ heatmap.selected.archived }}</strong> 条</p>
-      <div class="activity-legend" role="img" aria-label="AC 题数从少到多分为 0、1、2 到 3、4 到 7、8 题及以上">
-        <span>少</span>
-        <span data-level="0" title="0 题"></span>
-        <span data-level="1" title="1 题"></span>
-        <span data-level="2" title="2–3 题"></span>
-        <span data-level="3" title="4–7 题"></span>
-        <span data-level="4" title="8 题及以上"></span>
-        <span>多</span>
-      </div>
-    </div>
     <form class="activity-scroll" method="get" action="{% url 'dashboard' %}" data-activity-scroll>
       <input type="hidden" name="range" value="{{ heatmap.selected.months }}">
       <div class="activity-calendar" style="--weeks: {{ heatmap.selected.week_count }}">
@@ -44,6 +32,18 @@
         {% endfor %}
       </div>
     </form>
+    <div class="activity-meta">
+      <p><span data-activity-label>{{ heatmap.selected.label }}</span>共 AC <strong data-activity-solved>{{ heatmap.selected.solved }}</strong> 题 · 归档 <strong data-activity-archived>{{ heatmap.selected.archived }}</strong> 条</p>
+      <div class="activity-legend" role="img" aria-label="AC 题数从少到多分为 0、1、2 到 3、4 到 7、8 题及以上">
+        <span>少</span>
+        <span data-level="0" title="0 题"></span>
+        <span data-level="1" title="1 题"></span>
+        <span data-level="2" title="2–3 题"></span>
+        <span data-level="3" title="4–7 题"></span>
+        <span data-level="4" title="8 题及以上"></span>
+        <span>多</span>
+      </div>
+    </div>
   </div>
   <div class="activity-tooltip" data-activity-tooltip aria-hidden="true" hidden></div>
 </section>

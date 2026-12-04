@@ -610,7 +610,6 @@ if (contestCenter) {
       const current = contestCenter.querySelector(selector);
       if (current) current.replaceChildren(...fresh.querySelector(selector).childNodes);
     }
-    if (fresh.querySelector(".center-status").open) contestCenter.querySelector(".center-status").open = true;
     for (const form of contestCenter.querySelectorAll('form[method="post"]')) {
       const name = form.querySelector("[name=action]").value;
       const source = fresh.querySelector('button[value="' + name + '"]').form;

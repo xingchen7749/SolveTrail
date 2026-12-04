@@ -10,7 +10,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from . import catalog
-from .models import CatalogJob, CatalogProblem, Contest, Platform, PlatformAccount, Problem, Record
+from .models import AppearancePreference, CatalogJob, CatalogProblem, Contest, Platform, PlatformAccount, Problem, Record
 
 
 class DiscoveryTests(TestCase):
@@ -108,6 +108,8 @@ class DiscoveryTests(TestCase):
 
 
 class RemovePersonalListsMigrationTests(TransactionTestCase):
+    # Both historical schemas predate account appearance preferences.
+    @patch("training.views.appearance.preference", new=lambda user: AppearancePreference())
     def test_upgrade_preserves_training_and_contest_results(self):
         previous = [("training", "0008_qoj_tracker_labels")]
         current = [("training", "0009_remove_personal_lists")]
@@ -172,6 +174,8 @@ class RemovePersonalListsMigrationTests(TransactionTestCase):
 
 
 class RemoveRecordSourcesMigrationTests(TransactionTestCase):
+    # Both historical schemas predate account appearance preferences.
+    @patch("training.views.appearance.preference", new=lambda user: AppearancePreference())
     def test_cleanup_updates_personal_statistics_and_preserves_sync_evidence(self):
         previous = [("training", "0010_account_rating_profile")]
         executor = MigrationExecutor(connection)

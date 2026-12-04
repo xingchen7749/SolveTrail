@@ -1,8 +1,8 @@
-{% extends 'training/base.html' %}
+{% extends 'training/settings_base.html' %}
 {% block title %}平台账号 · SolveTrail{% endblock %}
-{% block content %}
+{% block settings_content %}
 <section class="account-page" aria-labelledby="accounts-title">
-  <header class="account-heading"><h1 id="accounts-title">平台账号</h1><span class="account-count">{{ account_count }} 个账号</span></header>
+  <header class="account-heading"><h2 id="accounts-title">平台账号</h2><span class="account-count">{{ account_count }} 个账号</span></header>
   {% if platform_errors %}{{ platform_errors }}{% endif %}
   <div class="account-grid">
     {% for group in groups %}
