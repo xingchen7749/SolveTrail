@@ -183,11 +183,49 @@ def dashboard(request):
     counts = dict(solved.order_by().values("canonical_platform").annotate(
         count=Count("canonical_problem", distinct=True),
     ).values_list("canonical_platform", "count"))
+    bound_platforms = set(
+        PlatformAccount.objects.filter(owner=request.training_owner).values_list("platform", flat=True)
+    )
+    platform_rows = {
+        row["problem__platform"]: row
+        for row in records.filter(problem__platform__in=bound_platforms).values("problem__platform").annotate(
+            submissions=Count("pk"),
+            accepted=Count("pk", filter=Q(verdict="AC")),
+            solved=Count("canonical_problem", distinct=True, filter=Q(verdict="AC")),
+        )
+    }
+    platform_stats = []
+    for platform, label in Platform.choices:
+        if platform not in bound_platforms:
+            continue
+        row = platform_rows.get(platform)
+        submissions = row["submissions"] if row else 0
+        accepted = row["accepted"] if row else 0
+        platform_stats.append({
+            "platform": platform,
+            "label": label,
+            "submissions": submissions,
+            "accepted": accepted,
+            "solved": row["solved"] if row else 0,
+            "ratio": f"{accepted * 100 / submissions:.1f}%" if submissions else "0.0%",
+        })
+    total = sum(counts.values())
+    record_total = records.count()
+    accepted_total = solved.count()
+    total_stats = {
+        "label": request.training_owner.get_username(),
+        "submissions": record_total,
+        "accepted": accepted_total,
+        "solved": total,
+        "ratio": f"{accepted_total * 100 / record_total:.1f}%" if record_total else "0.0%",
+        "is_total": True,
+    }
     return render(request, "training/dashboard.html", {
         **day_context,
-        "total": sum(counts.values()),
-        "record_total": records.count(),
-        "breakdown": [(label, counts.get(platform, 0)) for platform, label in Platform.choices],
+        "total": total,
+        "record_total": record_total,
+        "total_stats": total_stats,
+        "platform_stats": platform_stats,
         "heatmap": activity_heatmap(records, today, tz, selected_period, day),
         "rating_series": dashboard_ratings(request.training_owner),
         "accounts": account_rows(request.training_owner, sync_only=True),

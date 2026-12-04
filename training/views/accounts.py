@@ -90,6 +90,12 @@ def account_rows(owner, *, sync_only=False):
             "recent_ac_only": uses_leetcode_public_feed(account),
             "api_saved": bool(account.encrypted_api_credentials), "sync_available": sync_available(account),
         })
+    if sync_only:
+        platform_order = {value: index for index, (value, _) in enumerate(Platform.choices)}
+        rows.sort(key=lambda item: (
+            platform_order.get(item["account"].platform, len(platform_order)),
+            item["account"].handle.casefold(), item["account"].pk,
+        ))
     return rows
 
 
@@ -163,13 +169,53 @@ def delete_account(request, pk):
 @require_POST
 def start_sync(request, pk):
     account = get_object_or_404(PlatformAccount, owner=request.user, platform__in=SYNC_PLATFORMS, pk=pk)
+    wants_json = request.headers.get("X-Requested-With") == "fetch"
     try:
         _, created = enqueue(account, full=request.POST.get("mode") == "full")
     except InputError as error:
+        if wants_json:
+            return JsonResponse({"error": str(error)}, status=400)
         messages.error(request, str(error))
     else:
-        messages.success(request, "已加入同步队列。" if created else "已有同步任务在运行。")
+        message = "已加入同步队列。" if created else "已有同步任务在运行。"
+        if wants_json:
+            return JsonResponse({"message": message, "created": created}, status=202)
+        messages.success(request, message)
     return redirect(reverse("accounts") + f"?manage={pk}")
+
+
+@training_view
+@require_POST
+def start_all_sync(request):
+    rows = account_rows(request.training_owner, sync_only=True)
+    started = reused = 0
+    errors = []
+    for item in rows:
+        try:
+            _, created = enqueue(item["account"])
+        except InputError as error:
+            errors.append({"account": str(item["account"]), "error": str(error)})
+        else:
+            if created:
+                started += 1
+            else:
+                reused += 1
+    if not rows:
+        message = "尚无可同步的平台账号。"
+    elif started:
+        message = f"已发起 {started} 个账号的同步。"
+    else:
+        message = "没有新发起的同步。"
+    if reused:
+        message += f"{reused} 个账号已有任务在运行。"
+    if errors:
+        message += f"{len(errors)} 个账号暂不可同步。"
+    if request.headers.get("X-Requested-With") == "fetch":
+        return JsonResponse({"message": message, "started": started, "reused": reused, "errors": errors}, status=202)
+    for error in errors:
+        messages.error(request, f'{error["account"]} · {error["error"]}')
+    messages.success(request, message)
+    return redirect("dashboard")
 
 
 @sensitive_post_parameters()

@@ -137,17 +137,28 @@ if (recordSearch) {
   recordSearch.querySelector("button[type=submit]").hidden = true;
 }
 
-for (const card of syncCards) {
+const syncWatchers = new WeakMap();
+
+function watchSyncCard(card) {
   const label = card.querySelector("[data-sync-label]");
   const count = card.querySelector("[data-sync-count]");
+  const skipped = card.querySelector("[data-sync-skipped]");
   const error = card.querySelector("[data-sync-error]");
   const button = card.querySelector("[data-sync-button]");
   const full = card.querySelector("[data-sync-full]");
   const retry = card.querySelector("[data-sync-retry]");
   const sources = card.querySelector("[data-sync-sources]");
   const refresh = card.querySelector("[data-sync-refresh]");
+  let timer = 0;
+  let busy = false;
 
   async function poll() {
+    if (timer) {
+      window.clearTimeout(timer);
+      timer = 0;
+    }
+    if (busy) return;
+    busy = true;
     try {
       const response = await fetch(card.dataset.syncUrl, { cache: "no-store" });
       if (response.redirected) {
@@ -160,9 +171,13 @@ for (const card of syncCards) {
       }
       const job = await response.json();
       label.textContent = job.label;
-      count.textContent = job.status === "idle" ? "" : `已读取 ${job.fetched} · 新增 ${job.imported}`;
-      if (job.skipped) {
-        count.textContent += ` · 跳过 ${job.skipped}`;
+      if (skipped) {
+        skipped.hidden = !job.skipped;
+        skipped.textContent = job.skipped ? `跳过 ${job.skipped}` : "";
+      }
+      if (count) {
+        count.textContent = job.status === "idle" ? "" : `已读取 ${job.fetched} · 新增 ${job.imported}`;
+        if (job.skipped) count.textContent += ` · 跳过 ${job.skipped}`;
       }
       error.textContent = job.error || "";
       if (button) {
@@ -196,11 +211,106 @@ for (const card of syncCards) {
       }
     } catch {
       error.textContent = "暂时无法刷新状态，稍后重试。";
+    } finally {
+      busy = false;
     }
-    window.setTimeout(poll, 2500);
+    timer = window.setTimeout(poll, 2500);
   }
 
-  window.setTimeout(poll, 500);
+  syncWatchers.set(card, poll);
+  timer = window.setTimeout(poll, 500);
+}
+
+for (const card of syncCards) {
+  watchSyncCard(card);
+}
+
+for (const form of document.querySelectorAll(".sync-card form[data-sync-form]")) {
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const card = form.closest(".sync-card");
+    const button = form.querySelector("[data-sync-button]");
+    const full = form.querySelector("[data-sync-full]");
+    const label = card.querySelector("[data-sync-label]");
+    const error = card.querySelector("[data-sync-error]");
+    if (button.disabled) return;
+    button.disabled = true;
+    if (full) full.disabled = true;
+    const data = new FormData(form);
+    if (event.submitter?.name) data.set(event.submitter.name, event.submitter.value);
+    try {
+      const response = await fetch(form.action, {
+        method: "POST",
+        body: data,
+        cache: "no-store",
+        headers: { "X-Requested-With": "fetch" },
+      });
+      if (response.redirected) throw new Error("登录已过期，请刷新页面后重新登录。");
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || !payload) {
+        throw new Error(payload?.error
+          || (response.status === 403 ? "页面已过期，请刷新后重试。" : "同步请求失败，请稍后重试。"));
+      }
+      label.textContent = payload.message;
+      error.textContent = "";
+      card.dataset.syncUrl = form.dataset.statusUrl;
+      const poll = syncWatchers.get(card);
+      if (poll) poll();
+      else watchSyncCard(card);
+    } catch (failure) {
+      error.textContent = failure.message;
+      button.disabled = false;
+      if (full) full.disabled = false;
+    }
+  });
+}
+
+const syncAllForm = document.querySelector("form[data-sync-all]");
+
+if (syncAllForm) {
+  const status = document.querySelector("[data-sync-all-status]");
+  const submit = syncAllForm.querySelector("[data-sync-all-button]");
+
+  syncAllForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (submit.disabled) return;
+    const label = submit.textContent;
+    submit.disabled = true;
+    submit.textContent = "同步中…";
+    status.hidden = false;
+    status.textContent = "正在发起同步…";
+    try {
+      const response = await fetch(syncAllForm.action, {
+        method: "POST",
+        body: new FormData(syncAllForm),
+        cache: "no-store",
+        headers: { "X-Requested-With": "fetch" },
+      });
+      if (response.redirected) throw new Error("登录已过期，请刷新页面后重新登录。");
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || !payload) {
+        throw new Error(payload?.error
+          || (response.status === 403 ? "页面已过期，请刷新后重试。" : "同步请求失败，请稍后重试。"));
+      }
+      const failures = payload.errors || [];
+      status.textContent = [payload.message, ...failures.map(item => `${item.account} · ${item.error}`)].join("；");
+      for (const card of document.querySelectorAll(".sync-card")) {
+        const form = card.querySelector("form[data-sync-form]");
+        if (!form) continue;
+        const button = form.querySelector("[data-sync-button]");
+        if (button) button.disabled = true;
+        card.dataset.syncUrl = form.dataset.statusUrl;
+        const poll = syncWatchers.get(card);
+        if (poll) poll();
+        else watchSyncCard(card);
+      }
+    } catch (failure) {
+      status.textContent = failure.message;
+    } finally {
+      submit.disabled = false;
+      submit.textContent = label;
+    }
+  });
 }
 
 const activity = document.querySelector("[data-activity]");

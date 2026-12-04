@@ -4,17 +4,16 @@
 {% block content %}
 <header class="page-head"><h1>训练总览</h1></header>
 <div class="overview">
-  <dl class="training-totals">
-    <div><dt>累计过题</dt><dd>{{ total }}</dd></div>
-    <div><dt>归档记录</dt><dd>{{ record_total }}</dd></div>
-  </dl>
   <section class="platform-panel">
     <h2>平台分布</h2>
-    <dl class="platform-grid">
-      {% for label, count in breakdown %}
-        <div class="platform-stat"><dt>{{ label }}</dt><dd>{{ count }}</dd></div>
-      {% endfor %}
-    </dl>
+    {% if platform_stats %}
+      <div class="platform-grid">
+        {% include 'training/platform_stat.html' with row=total_stats %}
+        {% for row in platform_stats %}{% include 'training/platform_stat.html' %}{% endfor %}
+      </div>
+    {% else %}
+      <p class="empty">尚未绑定平台账号。</p>
+    {% endif %}
   </section>
 </div>
 <section class="panel section-gap rating-chart" aria-labelledby="rating-title">
@@ -50,7 +49,21 @@
   </div>
 </section>
 <section class="panel section-gap">
-  <div class="panel-title"><h2>平台同步</h2><a href="{% url 'accounts' %}">{% if request.training_read_only %}查看账号{% else %}管理账号{% endif %} →</a></div>
+  <div class="panel-title">
+    <h2>平台同步</h2>
+    <div class="panel-actions">
+      {% if accounts and not request.training_read_only %}
+        <form method="post" action="{% url 'start-all-sync' %}" data-sync-all>
+          {% csrf_token %}
+          <button class="button" type="submit" data-sync-all-button>全部同步</button>
+        </form>
+      {% endif %}
+      <a href="{% url 'accounts' %}">{% if request.training_read_only %}查看账号{% else %}管理账号{% endif %} →</a>
+    </div>
+  </div>
+  {% if accounts and not request.training_read_only %}
+  <p class="muted sync-all-status" data-sync-all-status role="status" hidden></p>
+  {% endif %}
   <div class="sync-stack">
     {% for item in accounts %}{% include 'training/sync_card.html' %}
     {% empty %}<p class="empty">{% if request.training_read_only %}该成员尚无可同步的平台账号。{% else %}添加支持同步的平台账号后，即可在这里查看进度。{% endif %}</p>{% endfor %}

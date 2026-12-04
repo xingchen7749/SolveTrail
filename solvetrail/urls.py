@@ -36,6 +36,7 @@ urlpatterns = [
     path("api/contest-center/status/", contest_center.status, name="contest-center-status"),
     path("catalog/<int:pk>/", records.problem_detail, name="problem"),
     path("accounts/", accounts.accounts, name="accounts"),
+    path("accounts/sync/", accounts.start_all_sync, name="start-all-sync"),
     path("accounts/<int:pk>/delete/", accounts.delete_account, name="delete-account"),
     path("accounts/<int:pk>/sync/", accounts.start_sync, name="start-sync"),
     path("accounts/<int:pk>/session/", accounts.account_session, name="account-session"),

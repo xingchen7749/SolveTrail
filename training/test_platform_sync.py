@@ -580,6 +580,7 @@ class PlatformSyncTests(TestCase):
         self.assertFalse(SyncJob.objects.exists())
         response = client.post(path, values, follow=True)
         self.assertContains(response, "已保存登录会话")
+        self.assertContains(response, 'class="sync-session-actions"')
         self.assertNotContains(response, secret)
         account.refresh_from_db()
         self.assertNotIn(secret, account.encrypted_session)
@@ -830,6 +831,8 @@ class PlatformSyncTests(TestCase):
         self.assertContains(browser.post(path, {**form, "api_secret": ""}, follow=True), "成对填写")
         saved = browser.post(path, form, follow=True)
         self.assertContains(saved, "已保存 API 凭据")
+        self.assertContains(saved, 'class="sync-session-actions"')
+        self.assertContains(saved, "formnovalidate")
         for secret in (form["api_key"], form["api_secret"]):
             self.assertNotContains(saved, secret)
         other = Client()

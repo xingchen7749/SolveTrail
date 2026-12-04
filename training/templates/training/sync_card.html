@@ -7,13 +7,19 @@
     </header>
     <div data-account-stats>{% include 'training/account_stats.html' %}</div>
   {% else %}
-    <div class="sync-main"><div><strong>{{ item.account.handle }}</strong><div class="sync-meta">{{ item.account.get_platform_display }}</div></div>
+    <div class="sync-card-head">
+      <span class="sync-platform"><span class="sync-dot" aria-hidden="true"></span>{{ item.account.get_platform_display }}</span>
       {% if not request.training_read_only %}{% include "training/sync_actions.html" %}{% endif %}
     </div>
+    <div class="sync-handle">{{ item.account.handle }}</div>
   {% endif %}
   <div class="sync-meta" aria-live="polite">
     <span data-sync-label>{% if item.job.next_attempt_at %}等待自动重试{% elif item.job %}{{ item.job.get_status_display }}{% else %}未同步{% endif %}</span>
-    <span data-sync-count>{% if item.job %}已读取 {{ item.job.fetched }} · 新增 {{ item.job.imported }}{% if item.job.skipped %} · 跳过 {{ item.job.skipped }}{% endif %}{% endif %}</span>
+    {% if manage_session %}
+      <span data-sync-count>{% if item.job %}已读取 {{ item.job.fetched }} · 新增 {{ item.job.imported }}{% if item.job.skipped %} · 跳过 {{ item.job.skipped }}{% endif %}{% endif %}</span>
+    {% else %}
+      <span data-sync-skipped{% if not item.job.skipped %} hidden{% endif %}>{% if item.job.skipped %}跳过 {{ item.job.skipped }}{% endif %}</span>
+    {% endif %}
     <time data-sync-finished {% if not item.job.finished_at %}hidden{% endif %} datetime="{{ item.job.finished_at|date:'c' }}">同步结束于 {{ item.job.finished_at|date:"Y-m-d H:i" }}</time>
     <span data-sync-retry{% if not item.job.next_attempt_at %} hidden{% endif %}>{% if item.job.next_attempt_at %}下次重试 {{ item.job.next_attempt_at|date:"m-d H:i:s" }}{% endif %}</span>
     <p class="error-text" data-sync-error>{{ item.job.error }}</p>
@@ -32,13 +38,19 @@
         {% csrf_token %}
         <label>API Key<input name="api_key" type="password" maxlength="256" autocomplete="off" required></label>
         <label>API Secret<input name="api_secret" type="password" maxlength="256" autocomplete="off" required></label>
-        <button class="button" type="submit" name="action" value="save">保存凭据</button>
+        <div class="sync-session-actions">
+          <button class="button" type="submit" name="action" value="save">保存凭据</button>
+          {% if item.api_saved %}
+            <button class="quiet danger" type="submit" name="action" value="clear" formnovalidate>清除凭据</button>
+          {% endif %}
+        </div>
       </form>
-    {% endif %}
-    {% if manage_session and item.api_saved %}
+    {% elif manage_session and item.api_saved %}
       <form class="sync-session" method="post" action="{% url 'account-session' item.account.pk %}">
         {% csrf_token %}
-        <button class="quiet danger" type="submit" name="action" value="clear">清除凭据</button>
+        <div class="sync-session-actions">
+          <button class="quiet danger" type="submit" name="action" value="clear">清除凭据</button>
+        </div>
       </form>
     {% endif %}
   {% endif %}
@@ -57,14 +69,20 @@
           {% for field in item.session_fields %}
             <label>{{ field }}<input name="{{ field }}" type="password" maxlength="4096" autocomplete="off" required></label>
           {% endfor %}
-          <button class="button" type="submit" name="action" value="save">保存会话</button>
+          <div class="sync-session-actions">
+            <button class="button" type="submit" name="action" value="save">保存会话</button>
+            {% if item.session_saved %}
+              <button class="quiet danger" type="submit" name="action" value="clear" formnovalidate>清除会话</button>
+            {% endif %}
+          </div>
         </form>
       </div>
-    {% endif %}
-    {% if manage_session and item.session_saved %}
+    {% elif manage_session and item.session_saved %}
       <form class="sync-session" method="post" action="{% url 'account-session' item.account.pk %}">
         {% csrf_token %}
-        <button class="quiet danger" type="submit" name="action" value="clear">清除会话</button>
+        <div class="sync-session-actions">
+          <button class="quiet danger" type="submit" name="action" value="clear">清除会话</button>
+        </div>
       </form>
     {% endif %}
   {% endif %}

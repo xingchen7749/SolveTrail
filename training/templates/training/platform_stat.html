@@ -1,0 +1,11 @@
+<div class="platform-stat{% if row.is_total %} platform-stat-total{% endif %}">
+  <div class="platform-stat-head">
+    <span class="platform-name">{% if not row.is_total %}<span class="platform-dot" aria-hidden="true"></span>{% endif %}{{ row.label }}</span>
+    <span class="platform-ratio" aria-label="AC 提交占比 {{ row.ratio }}">{{ row.ratio }}</span>
+  </div>
+  <div class="platform-metrics">
+    <div><strong>{{ row.submissions }}</strong><span>提交</span></div>
+    <div><strong>{{ row.accepted }}</strong><span>AC</span></div>
+    <div class="platform-solved"><strong>{{ row.solved }}</strong><span>已解</span></div>
+  </div>
+</div>

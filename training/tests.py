@@ -23,7 +23,7 @@ from .archive import archive_entry, build_entry, lock_owner
 from .forms import RegisterForm
 from .models import AdminMemberLink, CatalogJob, CatalogProblem, Platform, PlatformAccount, Problem, Record, SyncJob
 from .platforms import InputError, from_url, resolve_problem
-from .sync import claim_next, enqueue, expire_stale_jobs, run_job
+from .sync import SYNC_PLATFORMS, claim_next, enqueue, expire_stale_jobs, run_job
 from .sync_adapters.codeforces import CodeforcesClient
 from .sync_adapters.common import SyncError
 
@@ -561,6 +561,7 @@ class LinkedTrainingTests(TestCase):
         sync_status = reverse("sync-status", args=[self.accounts[self.first.pk].pk])
         for route in ("dashboard", "records", "accounts", "contest-center", "tracker"):
             self.assertContains(self.client.get(reverse(route)), "正在查看：first-member · 只读")
+        self.assertContains(self.client.get(reverse("dashboard")), '<span class="platform-name">first-member</span>')
         self.assertContains(self.client.get(reverse("dashboard"), {"fragment": "day-records"}), "Exercise 2")
         self.assertContains(self.client.get(reverse("records"), {"q": "Exercise", "page": 2}), "Exercise 2")
         for url in (problem, catalog_job, sync_status):
@@ -580,7 +581,7 @@ class LinkedTrainingTests(TestCase):
     def test_read_only_pages_and_writes(self):
         self.link(self.first)
         account = self.accounts[self.first.pk]
-        for route, controls in (("dashboard", ["data-sync-button"]), ("tracker", ["刷新目录", "同步账号"]),
+        for route, controls in (("dashboard", ["data-sync-button", "data-sync-all"]), ("tracker", ["刷新目录", "同步账号"]),
                                 ("contest-center", ["提交核验", "刷新日程"]),
                                 ("accounts", ["data-add-account", "data-delete-account", 'name="api_secret"'])):
             page = self.client.get(reverse(route))
@@ -591,6 +592,7 @@ class LinkedTrainingTests(TestCase):
             ("delete-account", [account.pk], {"record_count": 1}),
             ("account-session", [account.pk], {"action": "clear"}),
             ("start-sync", [account.pk], {}),
+            ("start-all-sync", [], {}),
             ("contest-center-action", [], {"action": "calendar"}),
         ):
             self.assertEqual(self.client.post(reverse(name, args=args), data).status_code, 403)
@@ -692,14 +694,240 @@ class TrainingTests(TestCase):
         self.assertLess(content.index("刷题热力图"), content.index('id="day-records"'))
         self.assertLess(content.index('id="day-records"'), content.index("平台同步"))
 
+    def test_dashboard_total_card_uses_owner_username(self):
+        response = self.client.get(reverse("dashboard"))
+        self.assertEqual(response.context["total"], 0)
+        self.assertEqual(response.context["record_total"], 0)
+        self.assertEqual(response.context["total_stats"], {
+            "label": "trail",
+            "submissions": 0,
+            "accepted": 0,
+            "solved": 0,
+            "ratio": "0.0%",
+            "is_total": True,
+        })
+        self.assertNotContains(response, "累计过题")
+        self.assertNotContains(response, "<dt>归档记录</dt>")
+        content = response.content.decode()
+        self.assertNotIn('class="training-summary"', content)
+        self.assertLess(content.index("平台分布"), content.index('<span class="platform-name">trail</span>'))
+        self.assertContains(response, '<span class="platform-name">trail</span>')
+
+    def test_dashboard_sync_card_uses_compact_layout(self):
+        SyncJob.objects.create(
+            account=self.account, status=SyncJob.Status.SUCCESS,
+            fetched=103, imported=103, skipped=2,
+        )
+        content = self.client.get(reverse("dashboard")).content.decode()
+        self.assertLess(content.index('class="sync-platform"'), content.index('class="sync-handle"'))
+        self.assertLess(content.index('class="sync-handle"'), content.index("data-sync-label"))
+        self.assertNotIn('class="sync-stats"', content)
+        self.assertNotIn("data-sync-read", content)
+        self.assertNotIn("data-sync-imported", content)
+        self.assertIn("跳过 2", content)
+
+    def test_dashboard_sync_cards_show_all_bound_platforms_in_order(self):
+        for value in SYNC_PLATFORMS:
+            if value == Platform.CODEFORCES:
+                continue
+            PlatformAccount.objects.create(
+                owner=self.owner, platform=value,
+                handle=f"user-{value}", handle_key=f"user-{value}",
+            )
+        response = self.client.get(reverse("dashboard"))
+        rows = response.context["accounts"]
+        expected = [value for value, _ in Platform.choices if value in SYNC_PLATFORMS]
+        self.assertEqual([row["account"].platform for row in rows], expected)
+        self.assertEqual(len(rows), len(expected))
+        for row in rows:
+            self.assertContains(response, row["account"].handle)
+
+    def test_dashboard_sync_actions_start_without_leaving_page(self):
+        content = self.client.get(reverse("dashboard")).content.decode()
+        self.assertIn("data-sync-form", content)
+        self.assertIn(f'data-status-url="{reverse("sync-status", args=[self.account.pk])}"', content)
+        self.assertNotIn("data-sync-url", content)
+
+    def test_start_sync_fetch_returns_json(self):
+        url = reverse("start-sync", args=[self.account.pk])
+        response = self.client.post(url, headers={"X-Requested-With": "fetch"})
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(response.json(), {"message": "已加入同步队列。", "created": True})
+        again = self.client.post(url, {"mode": "full"}, headers={"X-Requested-With": "fetch"})
+        self.assertEqual(again.status_code, 202)
+        self.assertEqual(again.json(), {"message": "已有同步任务在运行。", "created": False})
+        self.assertEqual(self.client.post(url).status_code, 302)
+        self.assertEqual(SyncJob.objects.count(), 1)
+
+    def test_start_sync_fetch_reports_input_error(self):
+        account = PlatformAccount.objects.create(
+            owner=self.owner, platform=Platform.LUOGU, handle="not-a-uid", handle_key="not-a-uid",
+        )
+        response = self.client.post(
+            reverse("start-sync", args=[account.pk]), headers={"X-Requested-With": "fetch"},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {"error": "请输入平台的数字 UID。"})
+        self.assertFalse(SyncJob.objects.exists())
+
+    def test_dashboard_shows_sync_all_button(self):
+        response = self.client.get(reverse("dashboard"))
+        content = response.content.decode()
+        self.assertIn("data-sync-all", content)
+        self.assertIn(f'action="{reverse("start-all-sync")}"', content)
+        self.assertIn("全部同步", content)
+
+    def test_start_all_sync_fetch_enqueues_bound_accounts(self):
+        PlatformAccount.objects.create(
+            owner=self.owner, platform=Platform.ATCODER, handle="atcoder-user", handle_key="atcoder-user",
+        )
+        url = reverse("start-all-sync")
+        response = self.client.post(url, headers={"X-Requested-With": "fetch"})
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(response.json(), {
+            "message": "已发起 2 个账号的同步。", "started": 2, "reused": 0, "errors": [],
+        })
+        self.assertEqual(SyncJob.objects.count(), 2)
+        again = self.client.post(url, headers={"X-Requested-With": "fetch"})
+        self.assertEqual(again.status_code, 202)
+        self.assertEqual(again.json(), {
+            "message": "没有新发起的同步。2 个账号已有任务在运行。", "started": 0, "reused": 2, "errors": [],
+        })
+        self.assertEqual(SyncJob.objects.count(), 2)
+
+    def test_start_all_sync_reports_per_account_errors(self):
+        PlatformAccount.objects.create(
+            owner=self.owner, platform=Platform.LUOGU, handle="not-a-uid", handle_key="not-a-uid",
+        )
+        response = self.client.post(reverse("start-all-sync"), headers={"X-Requested-With": "fetch"})
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(response.json(), {
+            "message": "已发起 1 个账号的同步。1 个账号暂不可同步。",
+            "started": 1, "reused": 0,
+            "errors": [{"account": "洛谷 · not-a-uid", "error": "请输入平台的数字 UID。"}],
+        })
+        self.assertEqual(SyncJob.objects.count(), 1)
+
+    def test_start_all_sync_plain_post_redirects(self):
+        response = self.client.post(reverse("start-all-sync"))
+        self.assertRedirects(response, reverse("dashboard"))
+        self.assertEqual(SyncJob.objects.count(), 1)
+        self.assertEqual(self.client.get(reverse("start-all-sync")).status_code, 405)
+
+    def test_start_all_sync_without_accounts(self):
+        PlatformAccount.objects.all().delete()
+        response = self.client.post(reverse("start-all-sync"), headers={"X-Requested-With": "fetch"})
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(response.json(), {
+            "message": "尚无可同步的平台账号。", "started": 0, "reused": 0, "errors": [],
+        })
+        self.assertFalse(SyncJob.objects.exists())
+        self.assertNotContains(self.client.get(reverse("dashboard")), "全部同步")
+
+    def test_account_manage_dialog_keeps_sync_count(self):
+        SyncJob.objects.create(
+            account=self.account, status=SyncJob.Status.SUCCESS,
+            fetched=103, imported=103, skipped=2,
+        )
+        response = self.client.get(reverse("accounts"), {"manage": self.account.pk})
+        self.assertContains(response, "data-sync-count")
+        self.assertNotContains(response, "data-sync-read")
+
     def test_same_problem_multiple_accounts_counts_once_and_filters(self):
         for handle in ["sample", "second"]:
             archive_synced_entry(self.owner, build_entry(platform="codeforces", key="2269A", handle=handle))
         response = self.client.get(reverse("dashboard"))
         self.assertEqual(response.context["total"], 1)
+        self.assertEqual(response.context["total_stats"], {
+            "label": "trail",
+            "submissions": 2,
+            "accepted": 2,
+            "solved": 1,
+            "ratio": "100.0%",
+            "is_total": True,
+        })
+        self.assertEqual(response.context["platform_stats"], [{
+            "platform": "codeforces",
+            "label": "Codeforces",
+            "submissions": 2,
+            "accepted": 2,
+            "solved": 1,
+            "ratio": "100.0%",
+        }])
         filtered = self.client.get(reverse("records"), {"platform": "codeforces", "account": self.account.pk, "verdict": "AC"})
         self.assertEqual(len(filtered.context["entries"]), 1)
         self.assertEqual(Record.objects.count(), 2)
+
+    def test_dashboard_platform_distribution_shows_bound_platforms_only(self):
+        PlatformAccount.objects.create(owner=self.owner, platform=Platform.QOJ, handle="qoj-user")
+        problem_a = Problem.objects.create(platform=Platform.CODEFORCES, key="900A")
+        problem_b = Problem.objects.create(platform=Platform.CODEFORCES, key="900B")
+        problem_c = Problem.objects.create(platform=Platform.CODEFORCES, key="900C")
+        for identity, problem, verdict in [
+            ("cf-1", problem_a, "AC"),
+            ("cf-2", problem_a, "AC"),
+            ("cf-3", problem_b, "WA"),
+            ("cf-4", problem_c, "AC"),
+        ]:
+            Record.objects.create(
+                owner=self.owner, account=self.account, problem=problem,
+                verdict=verdict, identity=identity, submitted_at=timezone.now(),
+            )
+        luogu = Problem.objects.create(platform=Platform.LUOGU, key="P1001")
+        Record.objects.create(
+            owner=self.owner, problem=luogu, verdict="AC",
+            identity="luogu-1", submitted_at=timezone.now(),
+        )
+
+        response = self.client.get(reverse("dashboard"))
+
+        self.assertEqual(response.context["total_stats"], {
+            "label": "trail",
+            "submissions": 5,
+            "accepted": 4,
+            "solved": 3,
+            "ratio": "80.0%",
+            "is_total": True,
+        })
+        stats = response.context["platform_stats"]
+        self.assertEqual(
+            [row["platform"] for row in stats],
+            [Platform.CODEFORCES, Platform.QOJ],
+        )
+        self.assertEqual(stats[0], {
+            "platform": "codeforces",
+            "label": "Codeforces",
+            "submissions": 4,
+            "accepted": 3,
+            "solved": 2,
+            "ratio": "75.0%",
+        })
+        self.assertEqual(stats[1], {
+            "platform": "qoj",
+            "label": "QOJ",
+            "submissions": 0,
+            "accepted": 0,
+            "solved": 0,
+            "ratio": "0.0%",
+        })
+        self.assertContains(response, 'class="platform-stat"', count=2)
+        self.assertContains(response, "platform-stat-total", count=1)
+        content = response.content.decode()
+        self.assertLess(content.index("平台分布"), content.index('<span class="platform-name">trail</span>'))
+        self.assertLess(content.index('<span class="platform-name">trail</span>'), content.index("Codeforces"))
+        self.assertLess(content.index("Codeforces"), content.index("QOJ"))
+
+    def test_dashboard_platform_distribution_empty_without_accounts(self):
+        user = get_user_model().objects.create_user("no-accounts")
+        self.client.force_login(user)
+
+        response = self.client.get(reverse("dashboard"))
+
+        self.assertEqual(response.context["platform_stats"], [])
+        self.assertEqual(response.context["total_stats"]["label"], "no-accounts")
+        self.assertEqual(response.context["total_stats"]["submissions"], 0)
+        self.assertContains(response, "尚未绑定平台账号。")
+        self.assertNotContains(response, "总计")
 
     def test_records_paginate_filtered_days_with_undated_group_last(self):
         url = reverse("records")
