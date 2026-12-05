@@ -1,11 +1,9 @@
 import base64
-from contextlib import ExitStack
 from datetime import datetime, timedelta
 import os
 from pathlib import Path
 import secrets
 import shutil
-import ssl
 import subprocess
 import tempfile
 import unittest
@@ -13,8 +11,6 @@ from unittest.mock import patch
 import uuid
 
 from deploy import site_updater as updater
-from deploy import site_domains
-from deploy.test_domains import reachable
 
 
 def fixture_port():
@@ -36,6 +32,33 @@ class ScheduleTests(unittest.TestCase):
         self.assertFalse(updater.due(state, now - timedelta(hours=5)))
         for values in ({"last_day": "2026-12-03"}, {"recovery": True}, {"schedule": {"mode": "off", "time": "04:00"}}):
             self.assertFalse(updater.due(dict(state, **values), now))
+
+    def test_legacy_domain_installation_requires_manual_transition(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            config = home / "installation.json"
+            for mode in ("caddy", "external"):
+                with self.subTest(mode=mode):
+                    updater.write(config, {"domain_mode": mode})
+                    before = config.read_bytes()
+                    with self.assertRaisesRegex(updater.Stopped, "普通反向代理"):
+                        updater.Host(home)
+                    self.assertEqual(config.read_bytes(), before)
+                    self.assertEqual(list(home.iterdir()), [config])
+
+    def test_history_uses_beijing_completion_time(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            host = updater.Host(Path(tmp))
+            host.control.mkdir()
+            host.state = {"current": "old"}
+            instant = datetime.fromisoformat("2026-12-04T16:01:02+00:00")
+            with patch.object(updater, "datetime") as clock:
+                clock.now.side_effect = lambda zone: instant.astimezone(zone)
+                host.record_version("new")
+            self.assertEqual(updater.read(host.status)["history"], [
+                {"revision": "new", "installed_at": "2026-12-05 00:01:02"},
+                {"revision": "old", "installed_at": None},
+            ])
 
     def test_schedule_validation(self):
         for mode, hour in (("auto", "24:00"), ("notify", "12:60"), ("exec", "04:00")):
@@ -75,49 +98,22 @@ class DeploymentTests(unittest.TestCase):
             home.mkdir()
             host = updater.Host(home)
             images = []
-            with ExitStack() as stack:
-                stack.enter_context(patch.object(updater, "REPOSITORY", str(project)))
-                production_overlay = updater.Host.overlay
-                def fixture_overlay(instance, revision):
-                    overlay = production_overlay(instance, revision)
-                    if "domain-proxy" in overlay["services"]:
-                        overlay["services"]["domain-proxy"]["ports"] = ["127.0.0.1::443"]
-                    return overlay
-                stack.enter_context(patch.object(updater.Host, "overlay", fixture_overlay))
-                original_config = site_domains.Domains.prepare_proxy
-                def fixture_proxy(instance, rows):
-                    return original_config(instance, rows).replace("admin localhost:2019", "admin localhost:2019\n local_certs")
-                stack.enter_context(patch.object(site_domains.Domains, "prepare_proxy", fixture_proxy))
+            with patch.object(updater, "REPOSITORY", str(project)):
                 try:
                     subprocess.run(["docker", "compose", "up", "-d", "db"], cwd=project, check=True)
                     host.install(project)
                     images.append(host.image(host.state["current"]))
                     host.compose("up", "-d", "--no-build")
-                    host.baseline()
+                    host.confirm_startup()
+                    initial = host.state["current"]
+                    self.assertEqual([row["revision"] for row in host.state["history"]], [initial])
+                    services = set(host.compose("config", "--services").splitlines())
+                    self.assertEqual(services, {"db", "migrate", "web", "worker"})
+                    self.assertNotIn('published: "8443"', host.compose("config"))
                     with patch.dict(host.settings, volume="different-volume"), self.assertRaisesRegex(updater.Stopped, "挂载"):
                         host.baseline()
                     host.verify_app()
                     self.assertEqual(host.check(), host.state["current"])
-                    with patch.object(host, "check_ports"):
-                        host.enable_domains("caddy")
-                    manager = host.domains
-                    name = "upgrade.example.test"
-                    manager.request("add", {"name": name, "role": "independent", "revision": 0}, 1)
-                    manager.advance()
-                    def ca():
-                        return host.compose("exec", "-T", "domain-proxy", "cat", "/data/caddy/pki/authorities/local/root.crt")
-                    updater.wait_for(ca, 40, "fixture CA unavailable")
-                    context = ssl.create_default_context(cadata=ca())
-                    front = int(host.compose("port", "domain-proxy", "443").split(":")[-1])
-                    stack.enter_context(patch.object(site_domains, "public_addresses", side_effect=lambda _: reachable("127.0.0.1", front)))
-                    stack.enter_context(patch.object(site_domains.ssl, "create_default_context", return_value=context))
-                    def ready():
-                        manager.advance()
-                        return manager.data["pending"]["stage"] == "confirm"
-                    updater.wait_for(ready, 45, "candidate unavailable")
-                    manager.request("confirm", {"name": name, "revision": manager.data["revision"]}, 1)
-                    manager.advance()
-                    self.assertEqual(site_domains.primary(manager.data["active"]), name)
                     def shell(code):
                         return host.compose("exec", "-T", "web", "python", "manage.py", "shell", "-c", code)
                     shell(SEED)
@@ -132,13 +128,13 @@ class DeploymentTests(unittest.TestCase):
                     host.publish(last_day="", schedule={"mode": "auto", "time": "00:00"})
                     host.tick()
                     self.assertEqual(host.state["current"], target)
-                    manager.verify_active()
                     host.compose("restart", "web", "worker")
                     host.verify_app()
                     host.baseline()
                     shell(VERIFY)
                     with self.assertRaises(updater.Stopped):
                         host.upgrade(target)
+                    self.assertEqual([row["revision"] for row in host.state["history"]], [target, initial])
                     commit("third")
                     latest = host.check()
                     with patch.object(host, "build", side_effect=updater.Stopped("fixture build")), self.assertRaisesRegex(updater.Stopped, "fixture build"):
@@ -175,8 +171,12 @@ class DeploymentTests(unittest.TestCase):
                         host.upgrade(latest)
                     host.baseline()
                     host.verify_app()
-                    manager.verify_active()
                     shell(VERIFY)
+                    self.assertEqual([row["revision"] for row in host.state["history"]], [target, initial])
+                    host.upgrade(latest)
+                    restarted = updater.Host(home)
+                    restarted.confirm_startup()
+                    self.assertEqual([row["revision"] for row in restarted.state["history"]], [latest, target, initial])
                     host.publish(phase="switching")
                     updater.Host(home).recover_interruption()
                     self.assertTrue(updater.read(host.status)["recovery"])

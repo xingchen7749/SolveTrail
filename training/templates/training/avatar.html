@@ -1,0 +1,1 @@
+{% if has_avatar %}<img class="avatar" src="{% url 'profile-avatar' %}" alt="">{% else %}<span class="avatar" aria-hidden="true">{{ user.get_username|first|upper }}</span>{% endif %}

@@ -1,0 +1,30 @@
+{% extends "training/settings_base.html" %}
+{% load static %}
+{% block title %}换头像 · SolveTrail{% endblock %}
+{% block settings_content %}
+<div class="profile-settings">
+  <section class="panel">
+    <h2>换头像</h2>
+    <form class="form-stack" method="post" action="{% url 'profile-avatar-change' %}" enctype="multipart/form-data">
+      {% csrf_token %}
+      {% include "training/avatar.html" %}
+      {{ avatar_form.avatar.as_field_group }}
+      <div class="avatar-editor" data-avatar-editor>
+        <div class="avatar-preview" hidden>
+          <canvas width="256" height="256" aria-label="裁剪后的头像预览"></canvas>
+          <p class="muted">拖动照片调整位置，或使用下方滑块。</p>
+        </div>
+        <div>{{ avatar_form.crop_zoom.as_field_group }}</div>
+        <div>{{ avatar_form.crop_x.as_field_group }}</div>
+        <div>{{ avatar_form.crop_y.as_field_group }}</div>
+      </div>
+      <p class="muted" data-avatar-status role="status" hidden></p>
+      <div class="panel-actions">
+        <button type="submit" class="primary">保存头像</button>
+        <a class="button" href="{% url 'profile' %}">取消</a>
+      </div>
+    </form>
+  </section>
+</div>
+<script type="module" src="{% static 'training/avatar_crop.js' %}"></script>
+{% endblock %}

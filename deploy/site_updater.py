@@ -8,18 +8,11 @@ import os
 from pathlib import Path
 import re
 import shutil
-import socket
-import stat
 import subprocess
 import threading
 import time
 import uuid
 from urllib.request import urlopen
-
-if __package__:
-    from .site_domains import Domains, domain_name
-else:
-    from site_domains import Domains, domain_name
 
 REPOSITORY = "https://github.com/xingchen7749/SolveTrail.git"
 BEIJING = timezone(timedelta(hours=8))
@@ -92,20 +85,18 @@ def wait_for(probe, seconds, reason):
 
 
 class Host:
-    write_json = staticmethod(write)
-
     def __init__(self, home):
         self.home = home.resolve()
         self.control = self.home / "control"
         self.config = self.home / "installation.json"
         self.status = self.control / "status.json"
         self.log = self.home / "updater.log"
-        self.domains = None
         if self.config.exists():
             self.settings = read(self.config)
+            if self.settings.get("domain_mode"):
+                raise Stopped("当前部署已启用旧版域名管理。请先恢复普通反向代理入口及对应的部署基线，再启动升级程序。")
             self.project = Path(self.settings["project"])
             self.state = read(self.status)
-            self.domains = Domains(self) if self.settings.get("domain_mode") else None
 
     def run(self, *args, stdin=None, output=None, timeout=1800):
         # Secrets are never placed in command arguments or the web status.
@@ -126,6 +117,14 @@ class Host:
         state = dict(self.state, **values)
         write(self.status, state)
         self.state = state
+
+    def record_version(self, sha, **values):
+        history = self.state.get("history", [])
+        previous = self.state.get("current")
+        if "history" not in self.state and previous and previous != sha:
+            history = [{"revision": previous, "installed_at": None}]
+        entry = {"revision": sha, "installed_at": datetime.now(BEIJING).strftime("%Y-%m-%d %H:%M:%S")}
+        self.publish(current=sha, history=[entry, *history], **values)
 
     def stage(self, message):
         with self.log.open("a", encoding="utf-8") as log:
@@ -169,27 +168,9 @@ class Host:
                 app.update(environment={"SOLVETRAIL_UPDATE_DIR": public["target"]},
                            volumes=[public, inbox] if name == "web" else [public])
             services[name] = app
-        overlay = {"services": services}
-        mode = self.settings.get("domain_mode")
-        if mode:
-            ingress = {"extends": {"file": "compose.yaml", "service": "worker"},
-                       "image": self.image(sha), "build": services["web"]["build"],
-                       "command": "gunicorn solvetrail.wsgi:application --bind 0.0.0.0:8000 --worker-class gthread --threads 4",
-                       "environment": {"SOLVETRAIL_UPDATE_DIR": public["target"], "SOLVETRAIL_DOMAIN_INGRESS": "1"},
-                       "volumes": [public, inbox]}
-            services["https-web"] = ingress
-            if mode == "external":
-                ingress["ports"] = ["127.0.0.1:8443:8000"]
-            else:
-                services["domain-proxy"] = {
-                    "image": "caddy:2-alpine", "restart": "unless-stopped",
-                    "command": ["caddy", "run", "--adapter", "caddyfile", "--config", "/etc/solvetrail/Caddyfile"],
-                    "ports": ["80:80", "443:443"], "volumes": ["domain_certs:/data",
-                    {"type": "bind", "source": str(self.home / "proxy"), "target": "/etc/solvetrail", "read_only": True}]}
-                overlay["volumes"] = {"domain_certs": {}}
-        return overlay
+        return {"services": services}
 
-    def install(self, project, domain_mode=None):
+    def install(self, project):
         self.project = project.resolve()
         override = self.project / "compose.override.yaml"
         if (self.config.exists() or not (self.project / ".env").is_file()
@@ -226,23 +207,14 @@ class Host:
         if "db" not in previous_images:
             raise Stopped("未找到原 PostgreSQL 容器，请核对 Compose 项目。")
         self.settings["previous_images"] = previous_images
-        self.domains = None
-        if domain_mode:
-            self.check_ports(domain_mode)
-            self.settings["domain_mode"] = domain_mode
-            legacy = base["services"]["web"]["environment"].get("SOLVETRAIL_HTTPS_HOST")
-            self.settings["legacy_domain"] = domain_name(legacy) if legacy else ""
         self.build(sha)
         self.control.mkdir(exist_ok=True)
         (self.control / "requests").mkdir(exist_ok=True)
-        if domain_mode:
-            self.domains = Domains(self)
-            self.setup_domains()
         sha_file = self.source(sha) / "compose.yaml"
         if sha_file.read_text(encoding="utf-8") != (project / "compose.yaml").read_text(encoding="utf-8"):
             raise Stopped("部署文件与基线版本不一致。")
         write(override, self.overlay(sha))
-        self.state = {"current": sha, "latest": "", "schedule": DEFAULT,
+        self.state = {"current": sha, "history": [], "latest": "", "schedule": DEFAULT,
                       "last_day": datetime.now(BEIJING).date().isoformat(), "message": "等待基线启动。"}
         try:
             self.settings["config_hash"] = self.config_hash()
@@ -254,60 +226,12 @@ class Host:
 
     def config_hash(self):
         config = json.loads(self.compose("config", "--format", "json"))
-        for name in (*SERVICES, *self.ingress_services()):
+        for name in SERVICES:
             config["services"][name].pop("image")
             build = config["services"][name]["build"]
             build.pop("context")
             build["labels"].pop("org.opencontainers.image.revision")
         return hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()
-
-    def ingress_services(self):
-        return ("https-web",) if self.settings.get("domain_mode") else ()
-
-    def check_ports(self, mode):
-        ports = (80, 443) if mode == "caddy" else (8443,)
-        address = "0.0.0.0" if mode == "caddy" else "127.0.0.1"
-        for port in ports:
-            try:
-                with socket.socket() as probe:
-                    probe.bind((address, port))
-            except OSError:
-                raise Stopped(f"端口 {address}:{port} 无法绑定，请检查占用或选择已有代理模式。") from None
-
-    def setup_domains(self):
-        self.domains.publish_routes()
-        if self.domains.mode == "caddy":
-            config = self.domains.prepare_proxy(self.domains.data["active"])
-            (self.domains.proxy / "Caddyfile").write_text(config, encoding="utf-8")
-        self.domains.save()
-
-    def enable_domains(self, mode):
-        if mode not in ("caddy", "external") or self.domains or self.state.get("recovery"):
-            raise Stopped("请先确认受管部署健康、尚未启用域名管理，并指定代理模式。")
-        self.baseline()
-        self.check_ports(mode)
-        original = dict(self.settings)
-        base = json.loads(self.compose("config", "--format", "json"))
-        legacy = base["services"]["web"]["environment"].get("SOLVETRAIL_HTTPS_HOST")
-        self.settings.update(domain_mode=mode, legacy_domain=domain_name(legacy) if legacy else "")
-        self.domains = Domains(self)
-        overlay = self.project / "compose.override.yaml"
-        names = ["https-web"] + (["domain-proxy"] if mode == "caddy" else [])
-        try:
-            self.setup_domains()
-            write(overlay, self.overlay(self.state["current"]))
-            self.compose("up", "-d", "--no-deps", "--no-build", *names)
-            self.settings["config_hash"] = self.config_hash()
-            self.baseline()
-            write(self.config, self.settings)
-        except Exception:
-            try:
-                self.compose("rm", "-s", "-f", *names)
-            finally:
-                self.domains = None
-                self.settings = original
-                write(overlay, self.overlay(self.state["current"]))
-            raise
 
     def inspect(self, service):
         cid = self.compose("ps", "-q", service)
@@ -326,21 +250,17 @@ class Host:
         if (read(self.project / "compose.override.yaml") != self.overlay(sha)
                 or self.config_hash() != self.settings["config_hash"]):
             raise Stopped("部署配置已变更，需要人工核对。")
-        if self.domains and self.domains.mode == "caddy" and not self.domains.blocks_upgrade():
-            expected = self.domains.prepare_proxy(self.domains.data["active"])
-            if (self.domains.proxy / "Caddyfile").read_text(encoding="utf-8") != expected:
-                raise Stopped("Caddy 配置偏离已验证的域名记录，请核对宿主机配置。")
         db = self.inspect("db")
         self.verify_database(db)
         image_id = self.run("docker", "image", "inspect", "--format", "{{.Id}}", self.image(sha))
-        for name in ("web", "worker", *self.ingress_services()):
+        for name in ("web", "worker"):
             app = self.inspect(name)
             labels = app["Config"]["Labels"]
             if app["Image"] != image_id or labels.get("org.opencontainers.image.revision") != sha:
                 raise Stopped("应用镜像与部署基线不符。")
             mounts = {(m["Type"], m["Destination"], m["RW"]) for m in app["Mounts"]}
             expected = {("bind", "/run/solvetrail-update", False)}
-            if name in ("web", "https-web"):
+            if name == "web":
                 expected.add(("bind", "/run/solvetrail-update/requests", True))
             if mounts != expected:
                 raise Stopped("应用挂载与部署基线不符。")
@@ -376,22 +296,14 @@ class Host:
         wait_for(probe, 180, "Worker 未能及时完成当前任务。")
 
     def start(self, token):
-        self.compose("up", "-d", "--no-build", "--no-deps", "--force-recreate", "web", *self.ingress_services())
+        self.compose("up", "-d", "--no-build", "--no-deps", "--force-recreate", "web")
         self.verify_app()
-        if self.domains:
-            def check_ingress():
-                try:
-                    self.domains.verify_active()
-                except ValueError as error:
-                    raise Stopped(str(error)) from error
-                return True
-            wait_for(check_ingress, 60, "HTTPS 入口健康检查失败。")
         self.compose("up", "-d", "--no-build", "--no-deps", "--force-recreate", "worker")
         self.worker_ack(token)
 
     def stop(self):
-        self.compose("stop", "web", "worker", *self.ingress_services())
-        if self.compose("ps", "--status", "running", "-q", "web", "worker", *self.ingress_services()):
+        self.compose("stop", "web", "worker")
+        if self.compose("ps", "--status", "running", "-q", "web", "worker"):
             raise Stopped("无法确认停止写入。")
 
     def migrate(self, command, *options):
@@ -500,13 +412,6 @@ class Host:
             self.stop()
             for name in (".env", "compose.yaml", "compose.override.yaml"):
                 shutil.copy2(self.project / name, folder / name)
-            if self.domains:
-                shutil.copy2(self.domains.path, folder / "domains.json")
-                shutil.copy2(self.domains.routes, folder / "domain-routes.json")
-                if self.domains.mode == "caddy":
-                    shutil.copy2(self.domains.proxy / "Caddyfile", folder / "Caddyfile")
-                    with (folder / "domain-certs.tar").open("xb") as archive:
-                        self.compose("exec", "-T", "domain-proxy", "tar", "-cf", "-", "-C", "/data", ".", output=archive)
             write(folder / "compose.effective.json", json.loads(self.compose("config", "--format", "json")))
             before = self.audit(self.compose)
             write(folder / "audit.json", before)
@@ -523,7 +428,7 @@ class Host:
             self.migrate(self.compose, "--name", "st-migrate-" + token)
             self.audit(self.compose, before)
             self.start(token)
-            self.publish(current=sha, phase="", last_result="升级成功。", message="升级成功。")
+            self.record_version(sha, phase="", last_result="升级成功。", message="升级成功。")
         except Exception:
             if stopped:
                 try:
@@ -538,11 +443,6 @@ class Host:
                             raise Stopped("最终备份校验失败。")
                         for name in (".env", "compose.yaml", "compose.override.yaml"):
                             shutil.copy2(folder / name, self.project / name)
-                        if self.domains:
-                            write(self.domains.path, read(folder / "domains.json"))
-                            self.domains = Domains(self)
-                            self.domains.render(self.domains.data["active"])
-                            self.domains.save()
                         self.restore(self.compose, final, replace=True)
                         self.audit(self.compose, before)
                     self.start(token)
@@ -571,8 +471,6 @@ class Host:
             raise Stopped("当前没有待确认的恢复。")
         self.baseline()
         self.verify_app()
-        if self.domains:
-            self.domains.verify_active()
         token = uuid.uuid4().hex
         (self.control / "drain").write_text(token)
         self.worker_ack(token)
@@ -582,9 +480,6 @@ class Host:
                      message="人工恢复已确认，请重新检查版本。")
 
     def tick(self):
-        domains = self.domains
-        if domains and not self.state.get("recovery"):
-            domains.advance()
         requests = self.control / "requests"
         for path in sorted(requests.glob("*.json"), key=lambda p: (p.lstat().st_mtime_ns, p.name)):
             # Claim before processing. Never replay a partially executed update.
@@ -592,21 +487,11 @@ class Host:
                 continue
             claimed = self.home / "request.json"
             path.replace(claimed)
-            info = claimed.lstat()
-            if not stat.S_ISREG(info.st_mode) or info.st_size > 2048:
+            if claimed.is_symlink() or claimed.stat().st_size > 2048:
                 raise Stopped("无效请求。")
             req = read(claimed)
             action, payload = req["action"], req["payload"]
-            if domains and ((action == "upgrade" and domains.blocks_upgrade())
-                            or (action == "domain" and self.state.get("recovery"))):
-                claimed.replace(path)
-                continue
-            if action == "domain" and domains and not self.state.get("recovery"):
-                try:
-                    domains.request(payload.get("operation"), payload, req.get("administrator"))
-                except ValueError as error:
-                    domains.save(str(error), req.get("administrator"), str(payload.get("name", ""))[:253], "rejected")
-            elif action == "settings":
+            if action == "settings":
                 self.publish(schedule=validate_schedule(payload), message="定时设置已保存。")
             elif action == "check":
                 self.check()
@@ -617,33 +502,22 @@ class Host:
             claimed.unlink()
             return
         now = datetime.now(BEIJING)
-        if due(self.state, now) and not (domains and domains.blocks_upgrade()):
+        if due(self.state, now):
             self.publish(last_day=now.date().isoformat())
             latest = self.check()
             if latest != self.state["current"] and self.state["schedule"]["mode"] == "auto":
                 self.upgrade(latest)
 
-    def serve(self):
+    def confirm_startup(self):
         self.recover_interruption()
-        self.publish(domain_protocol=1 if self.domains else 0)
-        if self.domains:
-            # Domain requests carry a monotonic revision, so a claimed request
-            # can be replayed after power loss without repeating a transition.
-            claimed = self.home / "request.json"
-            if claimed.is_file() and not claimed.is_symlink() and claimed.stat().st_size <= 2048:
-                try:
-                    req = read(claimed)
-                except ValueError:
-                    req = {}
-                if isinstance(req, dict) and req.get("action") == "domain":
-                    claimed.replace(self.control / "requests" / (uuid.uuid4().hex + ".json"))
-            if not self.domains.data["pending"]:
-                self.domains.publish_routes()
-            self.domains.save()
         if not self.state.get("recovery"):
             self.baseline()
             if self.state.get("message") == "等待基线启动。":
-                self.publish(message="部署基线已连接。")
+                self.verify_app()
+                self.record_version(self.state["current"], message="部署基线已连接。")
+
+    def serve(self):
+        self.confirm_startup()
         stopped = threading.Event()
         def heartbeat():
             while not stopped.is_set():
@@ -668,19 +542,16 @@ class Host:
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["install", "serve", "resume", "enable-domains"])
+    parser.add_argument("action", choices=["install", "serve", "resume"])
     parser.add_argument("--home", required=True, type=Path)
     parser.add_argument("--project", type=Path, default=Path.cwd())
-    parser.add_argument("--domains", choices=("off", "external", "caddy"))
     args = parser.parse_args()
     os.umask(0o077)
     args.home.mkdir(mode=0o700, parents=True, exist_ok=True)
     with exclusive(args.home / "daemon.lock"):
         host = Host(args.home)
         if args.action == "install":
-            host.install(args.project.resolve(), args.domains if args.domains != "off" else None)
-        elif args.action == "enable-domains":
-            host.enable_domains(args.domains)
+            host.install(args.project.resolve())
         elif args.action == "resume":
             host.resume()
         else:

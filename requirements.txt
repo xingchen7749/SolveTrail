@@ -3,3 +3,5 @@ cryptography>=44
 psycopg[binary]>=3.3,<4
 gunicorn>=23,<24
 whitenoise>=6.9,<7
+Pillow>=12,<14
+maxminddb>=2.6,<4

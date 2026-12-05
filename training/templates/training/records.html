@@ -20,19 +20,7 @@
     {% for group in groups %}
       <section class="record-day">
         <h3>{% if group.grouper %}{% if group.grouper == today %}今天 · {% endif %}<time datetime="{{ group.grouper|date:'Y-m-d' }}">{{ group.grouper|date:"Y年n月j日 l" }}</time>{% else %}日期未知{% endif %}<small>{{ group.list|length }} 条</small></h3>
-        <ul>
-          {% for record in group.list %}
-          <li class="record-row">
-            <span class="record-platform">{{ record.problem.get_platform_display }}</span>
-            <div class="record-info">
-              <a class="item-title" href="{% url 'problem' record.problem_id %}">{{ record.problem }}</a>
-              <small>{% if record.problem.title %}{{ record.problem.key }} · {% endif %}{{ record.account.handle|default:"未关联" }} · {% if record.submitted_at %}提交于 <time datetime="{{ record.submitted_at|date:'c' }}">{{ record.submitted_at|date:'H:i' }}</time>{% else %}提交时间未知{% endif %}</small>
-            </div>
-            <span class="pill {% if record.verdict == 'AC' %}passed{% endif %}">{{ record.verdict }}</span>
-            {% if record.problem_link %}<a class="button" href="{{ record.problem_link }}" target="_blank" rel="noopener noreferrer" aria-label="查看原题 {{ record.problem }}">查看原题 ↗</a>{% endif %}
-          </li>
-          {% endfor %}
-        </ul>
+        {% include 'training/record_table.html' with entries=group.list %}
       </section>
     {% empty %}<p class="empty">暂无符合条件的记录。</p>{% endfor %}
   </section>

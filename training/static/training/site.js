@@ -75,6 +75,42 @@ if (rail) {
 
 const syncCards = document.querySelectorAll("[data-sync-url]");
 
+document.addEventListener("pointerdown", event => {
+  if (event.pointerType !== "mouse" || event.button !== 0 || event.target.closest("a, button")) return;
+  const table = event.target.closest(".submission-table");
+  const scroll = table?.closest(".submission-scroll");
+  if (!scroll || scroll.scrollWidth <= scroll.clientWidth) return;
+
+  const { pointerId, clientX: startX } = event;
+  const startScroll = scroll.scrollLeft;
+  const listeners = new AbortController();
+  const options = { signal: listeners.signal };
+  let dragging = false;
+
+  function finish() {
+    listeners.abort();
+    scroll.classList.remove("is-dragging");
+    if (scroll.hasPointerCapture(pointerId)) scroll.releasePointerCapture(pointerId);
+  }
+
+  event.preventDefault();
+  scroll.setPointerCapture(pointerId);
+  scroll.addEventListener("pointermove", move => {
+    if (move.pointerId !== pointerId) return;
+    const delta = move.clientX - startX;
+    if (!dragging && Math.abs(delta) <= 5) return;
+    dragging = true;
+    scroll.classList.add("is-dragging");
+    scroll.scrollLeft = startScroll - delta;
+  }, options);
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    scroll.addEventListener(type, end => {
+      if (end.pointerId === pointerId) finish();
+    }, options);
+  }
+  window.addEventListener("blur", finish, options);
+});
+
 const recordSearch = document.querySelector("[data-record-search]");
 if (recordSearch) {
   const results = document.querySelector("#record-results");
@@ -98,7 +134,7 @@ if (recordSearch) {
     pending = request;
     results.setAttribute("aria-busy", "true");
     try {
-      const response = await fetch(url, { signal: request.signal, cache: "no-store" });
+      const response = await fetch(url, { headers: { "X-SolveTrail-Fragment": "1" }, signal: request.signal, cache: "no-store" });
       if (!response.ok || response.redirected) throw new Error();
       const doc = new DOMParser().parseFromString(await response.text(), "text/html");
       if (request.signal.aborted) return;
@@ -583,7 +619,7 @@ if (contestCenter) {
   } catch {}
 
   async function refreshView(url, version, fromFilter) {
-    const response = await fetch(url, { cache: "no-store" });
+    const response = await fetch(url, { headers: { "X-SolveTrail-Fragment": "1" }, cache: "no-store" });
     if (response.redirected) throw new Error("登录已过期，请重新登录。");
     if (!response.ok) throw new Error("赛事结果读取失败，请重试。");
     const doc = new DOMParser().parseFromString(await response.text(), "text/html");

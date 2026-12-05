@@ -13,13 +13,6 @@ if public_host:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
 
-DOMAIN_INGRESS = os.getenv("SOLVETRAIL_DOMAIN_INGRESS") == "1"
-if DOMAIN_INGRESS:
-    # DomainIngress validates the exact Host against the coordinator's atomic route table.
-    ALLOWED_HOSTS = ["*"]
-    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
-    SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = True
-
 INSTALLED_APPS = [
     "django.contrib.admin.apps.SimpleAdminConfig",  # Existing LogEntry records and migrations.
     "django.contrib.auth",
@@ -30,7 +23,6 @@ INSTALLED_APPS = [
     "training",
 ]
 MIDDLEWARE = [
-    "training.site_updates.DomainIngress",
     "training.site_updates.UpdateMaintenance",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
@@ -49,6 +41,7 @@ TEMPLATES = [{
     "OPTIONS": {"context_processors": [
         "django.template.context_processors.request",
         "training.views.appearance.theme_context",
+        "training.views.profile.avatar_context",
         "django.contrib.auth.context_processors.auth",
         "django.contrib.messages.context_processors.messages",
     ]},
@@ -77,3 +70,5 @@ USE_TZ = True
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+ANALYTICS_TRUSTED_PROXIES = os.getenv("ANALYTICS_TRUSTED_PROXIES", "")
+ANALYTICS_GEOLITE2_PATH = os.getenv("ANALYTICS_GEOLITE2_PATH", "")

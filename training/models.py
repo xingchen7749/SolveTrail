@@ -3,6 +3,20 @@ from django.db import models
 from django.db.models import Q
 
 
+class ProfileChangeVerification(models.Model):
+    session = models.OneToOneField("sessions.Session", primary_key=True, on_delete=models.CASCADE, related_name="+")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    action = models.CharField(max_length=8)
+    token = models.CharField(max_length=64)
+    expires_at = models.DateTimeField()
+
+
+class UserAvatar(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, primary_key=True, on_delete=models.CASCADE,
+                                related_name="+")
+    image = models.BinaryField()
+
+
 class AppearancePreference(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, primary_key=True, on_delete=models.CASCADE,
                                 related_name="appearance")
@@ -261,3 +275,29 @@ class ContestParticipation(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["account", "key"], name="unique_contest_participation"),
         ]
+
+class UserActivity(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, primary_key=True, on_delete=models.CASCADE,
+                                related_name="activity_summary")
+    last_active_at = models.DateTimeField(db_index=True)
+    login_ip = models.GenericIPAddressField(null=True)
+    login_region = models.CharField(max_length=160, blank=True)
+
+
+class ActivityDay(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    day = models.DateField(db_index=True)
+    views = models.PositiveBigIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("user", "day"), name="activity_user_day")]
+
+
+class FeatureDay(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    day = models.DateField(db_index=True)
+    feature = models.CharField(max_length=32)
+    uses = models.PositiveBigIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("user", "day", "feature"), name="feature_user_day")]

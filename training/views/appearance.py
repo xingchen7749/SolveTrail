@@ -2,9 +2,10 @@ import re
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.shortcuts import redirect, render
+from django.shortcuts import redirect
 from django.views.decorators.http import require_http_methods
 
+from ..analytics import render_training_page
 from ..models import AppearancePreference
 
 
@@ -74,7 +75,7 @@ def appearance(request):
                    PALETTES.get(preset, PALETTES["solvetrail"])[scheme][key])
                   for key, label in LABELS.items()]
         groups.append((scheme, MODES[scheme], fields))
-    return render(request, "training/appearance.html", {
+    return render_training_page(request, "training/appearance.html", {
         "mode": mode, "preset": preset, "modes": MODES, "presets": PRESETS,
         "groups": groups, "palettes": PALETTES, "error": error,
     })

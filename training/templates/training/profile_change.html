@@ -1,0 +1,24 @@
+{% extends "training/settings_base.html" %}
+{% block title %}{{ title }} · SolveTrail{% endblock %}
+{% block settings_content %}
+<div class="profile-settings">
+  <section class="panel">
+    <h2>{{ title }}</h2>
+    <form class="form-stack" method="post">
+      {% csrf_token %}
+      {% if verification %}
+        <input type="hidden" name="step" value="save">
+        <input type="hidden" name="verification" value="{{ verification }}">
+      {% else %}
+        <input type="hidden" name="step" value="verify">
+      {% endif %}
+      {% if not verification or action == 'password' %}
+        <input type="text" name="username" autocomplete="username" value="{{ user.get_username }}" hidden>
+      {% endif %}
+      {{ form.as_div }}
+      <button type="submit" class="primary">{% if verification %}保存{% else %}下一步{% endif %}</button>
+    </form>
+    <p><a href="{% url 'profile' %}">返回个人账号</a></p>
+  </section>
+</div>
+{% endblock %}

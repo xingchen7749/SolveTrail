@@ -3,19 +3,23 @@ from django.urls import path
 
 from training.views import accounts, admin_console, contest_center, discovery, records, registration
 
+from training.views import profile
 from training.views.appearance import appearance
 
 urlpatterns = [
+    path("settings/profile/", profile.profile, name="profile"),
+    path("settings/profile/username/", profile.change_profile, {"action": "username"}, name="profile-username"),
+    path("settings/profile/password/", profile.change_profile, {"action": "password"}, name="profile-password"),
+    path("settings/profile/avatar/change/", profile.change_avatar, name="profile-avatar-change"),
+    path("settings/profile/avatar/", profile.avatar, name="profile-avatar"),
     path("settings/appearance/", appearance, name="appearance"),
-    path("admin-console/domains/", admin_console.domains_page, name="domains"),
-    path("admin-console/domains/status/", admin_console.domains_status, name="domains-status"),
-    path("admin-console/domains/<str:action>/", admin_console.domain_action, name="domain-action"),
     path("site-health/", admin_console.site_health, name="site-health"),
     path("admin-console/site-updates/", admin_console.site_updates_page, name="site-updates"),
     path("admin-console/site-updates/status/", admin_console.site_update_status, name="site-update-status"),
     path("admin-console/site-updates/check/", admin_console.site_update_request, {"action": "check"}, name="site-update-check"),
     path("admin-console/site-updates/upgrade/", admin_console.site_update_request, {"action": "upgrade"}, name="site-update-apply"),
     path("admin-console/site-updates/settings/", admin_console.site_update_request, {"action": "settings"}, name="site-update-settings"),
+    path("admin-console/analytics/", admin_console.analytics_page, name="admin-analytics"),
     path("admin-console/", admin_console.console, name="admin-console"),
     path("admin-console/member-link/", admin_console.member_link, name="admin-member-link"),
     path("admin-console/users/", admin_console.user_list, name="admin-users"),
@@ -23,10 +27,6 @@ urlpatterns = [
     path("admin-console/users/<int:pk>/", admin_console.user_edit, name="admin-user-edit"),
     path("admin-console/users/<int:pk>/password/", admin_console.user_password, name="admin-user-password"),
     path("admin-console/users/<int:pk>/delete/", admin_console.user_delete, name="admin-user-delete"),
-    path("admin-console/groups/", admin_console.group_list, name="admin-groups"),
-    path("admin-console/groups/new/", admin_console.group_edit, name="admin-group-add"),
-    path("admin-console/groups/<int:pk>/", admin_console.group_edit, name="admin-group-edit"),
-    path("admin-console/groups/<int:pk>/delete/", admin_console.group_delete, name="admin-group-delete"),
     path("login/", auth.LoginView.as_view(template_name="training/login.html"), name="login"),
     path("register/", registration.register, name="register"),
     path("logout/", auth.LogoutView.as_view(), name="logout"),

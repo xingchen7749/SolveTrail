@@ -5,11 +5,12 @@ from urllib.parse import urlencode
 from django.contrib import messages
 from django.db.models import Q
 from django.http import Http404, JsonResponse
-from django.shortcuts import redirect, render
+from django.shortcuts import redirect
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
+from ..analytics import record_activity, render_training_page
 from .. import calendar_sources, catalog, contest_center, contest_progress, sync, tracker_sources
 from ..contest_sources import contest_url, problem_order
 from ..models import CatalogJob, ContestCenterSource, ContestParticipation, ContestProblem, Platform, PlatformAccount, Problem, ProblemMetadata, Record
@@ -371,7 +372,7 @@ def calendar(request):
     context = calendar_context(request)
     context["tab"] = "calendar"
     _decorate(request, context)
-    return render(request, _results_template(request, "training/contest_center.html"), context)
+    return render_training_page(request, _results_template(request, "training/contest_center.html"), context)
 
 
 @training_view
@@ -380,7 +381,7 @@ def tracker(request):
     context = tracker_context(request)
     context["tab"] = "tracker"
     _decorate(request, context)
-    return render(request, _results_template(request, "training/tracker.html"), context)
+    return render_training_page(request, _results_template(request, "training/tracker.html"), context)
 
 
 def _legacy_tracker_redirect(request):
@@ -458,6 +459,8 @@ def action(request):
         messages.error(request, str(error))
     else:
         if count:
+            feature = {"sync": "tracker-sync", "tracker": "tracker-refresh"}.get(name, name)
+            record_activity(request.user, feature=feature)
             messages.success(request, "任务已加入后台队列。")
         else:
             messages.info(request, "已有任务在处理，或目录刚刚更新。")

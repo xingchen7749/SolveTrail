@@ -3,18 +3,17 @@
 {% block title %}管理员控制台 · SolveTrail{% endblock %}
 {% block content %}
 <header class="page-head workbench-heading">
-  <h1>管理员控制台</h1><a class="button" href="{% if section == 'domains' %}{% url 'domains' %}{% elif section == 'updates' %}{% url 'site-updates' %}{% else %}?section={{ section }}{% endif %}">刷新工作台</a>
+  <h1>管理员控制台</h1><a class="button" href="{% if section == 'updates' %}{% url 'site-updates' %}{% else %}?section={{ section }}{% endif %}">刷新工作台</a>
 </header>
 <nav class="workbench-nav" aria-label="工作台栏目">
   <a href="{% url 'admin-console' %}?section=users"{% if section == 'users' %} aria-current="page"{% endif %}><span aria-hidden="true">♙</span>站内账号</a>
-  <a href="{% url 'admin-console' %}?section=groups"{% if section == 'groups' %} aria-current="page"{% endif %}><span aria-hidden="true">▦</span>权限组</a>
   <a href="{% url 'admin-console' %}?section=activity"{% if section == 'activity' %} aria-current="page"{% endif %}><span aria-hidden="true">≡</span>操作记录</a>
+  <a href="{% url 'admin-analytics' %}"{% if section == 'analytics' %} aria-current="page"{% endif %}>访问统计</a>
   <a href="{% url 'site-updates' %}"{% if section == 'updates' %} aria-current="page"{% endif %}>网站升级</a>
-  <a href="{% url 'domains' %}"{% if section == 'domains' %} aria-current="page"{% endif %}>域名与 HTTPS</a>
 </nav>
 <section class="panel workbench-panel">
   {% if section == 'updates' %}{% include 'training/update_panel.html' %}
-  {% elif section == 'domains' %}{% include 'training/domains_panel.html' %}
+  {% elif section == 'analytics' %}{% include 'training/analytics_panel.html' %}
   {% elif section == 'activity' %}
   <header><h2>我的最近管理操作</h2><small>最近 10 条</small></header>
   {% if entries %}
@@ -31,9 +30,6 @@
   {% else %}
     <p class="empty">暂无管理操作</p>
   {% endif %}
-  {% elif section == 'groups' %}
-  <header><h2>权限组管理</h2><small><b data-count>{{ group_count }}</b> 个权限组</small></header>
-  <a class="button primary" data-console-open="权限组管理" href="{% url 'admin-groups' %}">管理权限组</a>
   {% else %}
   <header><h2>站内账号管理</h2><small><b data-count>{{ user_count }}</b> 个账号</small></header>
   <a class="button primary" data-console-open="站内账号管理" href="{% url 'admin-users' %}">管理全部账号</a>
@@ -51,7 +47,7 @@
   </form>
 </section>
 {% endif %}
-{% if section == 'users' or section == 'groups' %}
+{% if section == 'users' %}
 <dialog class="console-dialog" aria-labelledby="console-dialog-title">
   <header class="console-dialog-head">
     <h2 id="console-dialog-title"></h2><button data-close type="button">关闭</button>
@@ -65,8 +61,6 @@
     </section>
   </div>
 </dialog>
-<script src="{% static 'training/admin_console.js' %}" defer></script>
-{% elif section == 'domains' %}
 <script src="{% static 'training/admin_console.js' %}" defer></script>
 {% endif %}
 {% endblock %}

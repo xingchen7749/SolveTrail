@@ -3,12 +3,13 @@ from django.db import transaction
 from django.db.models import Count
 from django.db.models.functions import Coalesce
 from django.http import HttpResponse, JsonResponse
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import get_object_or_404, redirect
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_POST
 
+from ..analytics import record_activity, render_training_page
 from ..archive import get_account
 from ..credentials import (
     SESSION_FIELDS, credential_fields, encrypt_account_fields, session_cipher,
@@ -132,7 +133,7 @@ def accounts(request):
         item.update(solved=counts.get(account.pk, 0), rated=account.platform in RATING_READERS,
                     open=str(account.pk) == manage_pk)
         groups[account.platform]["accounts"].append(item)
-    return render(request, "training/accounts.html", {
+    return render_training_page(request, "training/accounts.html", {
         "groups": groups.values(), "account_count": len(rows), "platform_errors": form.errors.get("platform"),
         "key_available": session_cipher() is not None,
     })
@@ -177,6 +178,8 @@ def start_sync(request, pk):
             return JsonResponse({"error": str(error)}, status=400)
         messages.error(request, str(error))
     else:
+        if created:
+            record_activity(request.user, feature="start-sync")
         message = "已加入同步队列。" if created else "已有同步任务在运行。"
         if wants_json:
             return JsonResponse({"message": message, "created": created}, status=202)
@@ -200,6 +203,8 @@ def start_all_sync(request):
                 started += 1
             else:
                 reused += 1
+    if started:
+        record_activity(request.user, feature="start-all-sync")
     if not rows:
         message = "尚无可同步的平台账号。"
     elif started:

@@ -108,17 +108,20 @@ class DiscoveryTests(TestCase):
 
 
 class RemovePersonalListsMigrationTests(TransactionTestCase):
-    # Both historical schemas predate account appearance preferences.
+    # Historical schemas predate access analytics, appearance preferences, and avatars.
+    @patch("training.views.profile.UserAvatar.objects.filter", new=Mock(**{"return_value.exists.return_value": False}))
+    @patch("training.analytics.record_activity", new=lambda *args, **kwargs: None)
     @patch("training.views.appearance.preference", new=lambda user: AppearancePreference())
     def test_upgrade_preserves_training_and_contest_results(self):
         previous = [("training", "0008_qoj_tracker_labels")]
         current = [("training", "0009_remove_personal_lists")]
         executor = MigrationExecutor(connection)
         self.addCleanup(lambda: MigrationExecutor(connection).migrate(executor.loader.graph.leaf_nodes()))
-        executor.migrate(previous)
-        apps = executor.loader.project_state(previous).apps
+        # Establish the session while the current session relations exist.
         owner = get_user_model().objects.create_user(username="solver")
         self.client.force_login(owner)
+        executor.migrate(previous)
+        apps = executor.loader.project_state(previous).apps
         now = timezone.now().replace(microsecond=0)
         accounts = [PlatformAccount.objects.create(owner=owner, platform="codeforces", handle=h, handle_key=h)
                     for h in ("first", "second")]
@@ -174,18 +177,21 @@ class RemovePersonalListsMigrationTests(TransactionTestCase):
 
 
 class RemoveRecordSourcesMigrationTests(TransactionTestCase):
-    # Both historical schemas predate account appearance preferences.
+    # Historical schemas predate access analytics, appearance preferences, and avatars.
+    @patch("training.views.profile.UserAvatar.objects.filter", new=Mock(**{"return_value.exists.return_value": False}))
+    @patch("training.analytics.record_activity", new=lambda *args, **kwargs: None)
     @patch("training.views.appearance.preference", new=lambda user: AppearancePreference())
     def test_cleanup_updates_personal_statistics_and_preserves_sync_evidence(self):
         previous = [("training", "0010_account_rating_profile")]
         executor = MigrationExecutor(connection)
         latest = executor.loader.graph.leaf_nodes()
         self.addCleanup(lambda: MigrationExecutor(connection).migrate(latest))
+        # Establish the session while the current session relations exist.
+        owner = get_user_model().objects.create_user(username="solver")
+        self.client.force_login(owner)
         executor.migrate(previous)
         apps = executor.loader.project_state(previous).apps
-        owner = get_user_model().objects.create_user(username="solver")
         other = get_user_model().objects.create_user(username="other")
-        self.client.force_login(owner)
         now = timezone.now()
         account = PlatformAccount.objects.create(owner=owner, platform="codeforces", handle="abc", handle_key="abc")
         contest = Contest.objects.create(platform="codeforces", key="12", title="Round", tracker_category="Div. 2",

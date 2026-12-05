@@ -1,18 +1,22 @@
-{% with time_format=time_format|default:"Y-m-d H:i" %}
+{% with time_format=time_format|default:"H:i" %}
 {% if entries %}
-<div class="table-wrap">
-<table>
-  <thead><tr><th scope="col">题目</th><th scope="col">结果</th><th scope="col">账号</th><th scope="col">提交时间</th></tr></thead>
+<div class="table-wrap submission-scroll{% if detail %} submission-detail{% endif %}">
+<table class="submission-table">
+  <thead><tr>{% if not detail %}<th scope="col">平台</th><th scope="col">题目</th>{% endif %}<th scope="col">账号名</th><th scope="col">时间</th><th scope="col">结果</th><th scope="col">查看原题</th></tr></thead>
   <tbody>
   {% for record in entries %}
   <tr>
+    {% if not detail %}
+    <td><span class="record-platform">{{ record.problem.get_platform_display }}</span></td>
     <td>
       <a class="item-title" href="{% url 'problem' record.problem_id %}">{{ record.problem }}</a>
-      <small>{{ record.problem.get_platform_display }}{% if record.problem.title %} · {{ record.problem.key }}{% endif %}{% if record.problem_link %} · <a class="nowrap" href="{{ record.problem_link }}" target="_blank" rel="noopener noreferrer" aria-label="打开原题 {{ record.problem }}">原题 ↗</a>{% endif %}</small>
+      {% if record.problem.title and record.problem.title != record.problem.key %}<small>{{ record.problem.key }}</small>{% endif %}
     </td>
-    <td><span class="pill {% if record.verdict == 'AC' %}passed{% endif %}">{{ record.verdict }}</span></td>
+    {% endif %}
     <td>{{ record.account.handle|default:"未关联" }}</td>
-    <td class="nowrap">{{ record.submitted_at|date:time_format|default:"—" }}</td>
+    <td class="nowrap">{% if record.submitted_at %}<time datetime="{{ record.submitted_at|date:'c' }}">{{ record.submitted_at|date:time_format }}</time>{% else %}—{% endif %}</td>
+    <td><span class="pill {% if record.verdict == 'AC' %}passed{% endif %}">{{ record.verdict }}</span></td>
+    <td class="nowrap">{% if record.problem_link %}<a class="button" href="{{ record.problem_link }}" target="_blank" rel="noopener noreferrer" aria-label="查看原题 {{ record.problem }}">查看原题 ↗</a>{% else %}—{% endif %}</td>
   </tr>
   {% endfor %}
   </tbody>

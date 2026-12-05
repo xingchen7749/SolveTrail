@@ -13,16 +13,7 @@
 {% endif %}
 <section class="panel section-gap">
   <h2>记录来源</h2>
-  {% if page_obj %}
-  <div class="table-wrap"><table><thead><tr><th scope="col">判题</th><th scope="col">账号</th><th scope="col">来源</th><th scope="col">提交时间</th><th scope="col">链接</th></tr></thead><tbody>
-    {% for record in page_obj %}
-    <tr><td><span class="pill {% if record.verdict == 'AC' %}passed{% endif %}">{{ record.verdict }}</span></td><td>{{ record.account.handle|default:"未关联" }}</td>
-      <td>{{ record.source_labels|join:" · " }}</td>
-      <td class="nowrap">{{ record.submitted_at|date:"Y-m-d H:i"|default:"—" }}</td>
-      <td>{% if record.original_url %}<a href="{{ record.original_url }}" target="_blank" rel="noopener noreferrer">原始链接 ↗</a>{% else %}—{% endif %}</td></tr>
-    {% endfor %}
-  </tbody></table></div>
-  {% else %}<p class="empty">此题尚无归档记录。</p>{% endif %}
+  {% include 'training/record_table.html' with entries=page_obj detail=True time_format='Y-m-d H:i' empty_message='此题尚无归档记录。' %}
   {% include 'training/pagination.html' %}
 </section>
 {% endblock %}

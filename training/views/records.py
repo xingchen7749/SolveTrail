@@ -3,9 +3,10 @@ from collections import Counter, defaultdict
 from django.db.models import Count, F, Q
 from django.db.models.functions import Coalesce, TruncDate
 from django.http import Http404, QueryDict
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import get_object_or_404, redirect
 from django.utils import timezone
 
+from ..analytics import render_training_page
 from ..activity import DEFAULT_PERIOD, ONE_DAY, PERIODS, activity_date, activity_heatmap, local_midnight
 from ..archive import VERDICT_LABELS
 from ..contest_sources import contest_url
@@ -174,7 +175,7 @@ def dashboard(request):
         "pagination_params": pagination_params,
     }
     if request.GET.get("fragment") == "day-records":
-        return render(request, "training/day_records.html", day_context)
+        return render_training_page(request, "training/day_records.html", day_context)
 
     records = records.annotate(canonical_problem=Coalesce("problem__canonical_id", "problem_id"))
     solved = records.filter(verdict="AC").annotate(
@@ -220,7 +221,7 @@ def dashboard(request):
         "ratio": f"{accepted_total * 100 / record_total:.1f}%" if record_total else "0.0%",
         "is_total": True,
     }
-    return render(request, "training/dashboard.html", {
+    return render_training_page(request, "training/dashboard.html", {
         **day_context,
         "total": total,
         "record_total": record_total,
@@ -267,7 +268,7 @@ def records(request):
         selected |= Q(submitted_at__isnull=True)
     page_entries = entries.filter(selected).select_related("problem__canonical")
     _set_problem_links(page_entries)
-    return render(request, "training/records.html", {
+    return render_training_page(request, "training/records.html", {
         "page_obj": page, "entries": page_entries, "today": timezone.localdate(timezone=tz),
         "query": query, "record_total": entries.count(),
         "platforms": Platform.choices, "verdicts": VERDICT_LABELS.items(),
@@ -282,7 +283,10 @@ def problem_detail(request, pk):
         return redirect("problem", pk=problem.pk)
     native = list(problem_sources(CatalogProblem.objects.exclude(source="contest"), problem.pk).order_by("source"))
     extra = list(problem_sources(ProblemMetadata.objects.all(), problem.pk).order_by("source"))
-    return render(request, "training/problem.html", {
-        "problem": problem, "page_obj": paginate(request, problem_sources(own_records(request.training_owner), problem.pk)),
+    records = problem_sources(own_records(request.training_owner), problem.pk).select_related("problem__canonical")
+    page = paginate(request, records)
+    _set_problem_links(page)
+    return render_training_page(request, "training/problem.html", {
+        "problem": problem, "page_obj": page,
         "problem_info": [row for row in native + extra if row.difficulty or row.tags],
     })

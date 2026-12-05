@@ -69,9 +69,9 @@ Worker 在账号评分资料中保存完整的比赛历史，包含来源时间�
 
 登录后通过 `GET /records/` 查看本人的提交。可选参数 `q` 去除首尾空白后取前 1000 个字符，按子串匹配题名、题号、平台标识、平台显示名或账号名，忽略大小写。可与 `platform`（平台标识）、`account`（本人账号 ID 或 `unassigned`）、`verdict`（判题结果）组合使用。页面显示全部匹配提交的总数，按北京时间归日，每页最多 7 组，`page` 选择页码。无提交时间的记录单列于末尾。访问他人账号返回 404。
 
-过题记录列表中，题名链接到 `GET /catalog/{pk}/`。旁边的「查看原题 ↗」在能解析出原题网址时显示，点击后在新标签页打开。列表沿用训练总览的解析规则，保留已归档的比赛题目地址，已关联原平台的 VJudge 题目优先链接到原平台。
+过题记录列表中，题名链接到 `GET /catalog/{pk}/`。末列的「查看原题 ↗」在能解析出原题网址时显示，点击后在新标签页打开。列表沿用训练总览的解析规则，保留已归档的比赛题目地址，已关联原平台的 VJudge 题目优先链接到原平台。
 
-题目详情要求登录，只展示当前训练成员归档的提交来源。题目别名归入统一题目，该成员没有该题记录时返回 404。详情页顶部的「打开原题 ↗」使用 `problem.url`，字段为空时隐藏。来源表中，每条提交有 `original_url` 时显示「原始链接 ↗」，为空时显示「—」。原列表 `/catalog/`、刷新接口 `/catalog/refresh/` 和 `/catalog/metadata/` 均返回 404。
+题目详情要求登录，只展示当前训练成员归档的提交来源。题目别名归入统一题目，该成员没有该题记录时返回 404。详情页顶部的「打开原题 ↗」使用 `problem.url`，字段为空时隐藏。来源表按账号名、时间、结果、查看原题展示当前页的提交，时间使用北京时间并包含日期。末列沿用过题记录列表的原题链接解析规则，缺少可用链接时显示「—」。原列表 `/catalog/`、刷新接口 `/catalog/refresh/` 和 `/catalog/metadata/` 均返回 404。
 
 ## 登记平台账号
 
@@ -87,7 +87,7 @@ Worker 在账号评分资料中保存完整的比赛历史，包含来源时间�
 
 ## 站内用户管理后台
 
-`GET /admin-console/` 为站内只读管理员控制台，接受 GET 和 HEAD。匿名请求重定向至网站登录页并保留 `next`。普通用户访问返回 403。可选参数 `section` 取 `users`（默认）、`groups` 或 `activity`，分别显示账号总数与入口、组总数与入口、本人最近 10 条管理操作。
+`GET /admin-console/` 为站内只读管理员控制台，接受 GET 和 HEAD。匿名请求重定向至网站登录页并保留 `next`。普通用户访问返回 403。可选参数 `section` 取 `users`（默认）或 `activity`，分别显示账号总数与入口、本人最近 10 条管理操作。旧书签 `?section=groups` 显示站内账号，原权限组管理路径均返回 404。
 
 「网站升级」使用独立入口 `/admin-console/site-updates/`，所有管理请求均校验登录管理员；管理员关联成员时仍以登录身份操作。写操作要求 CSRF，通过后写入宿主机请求队列并重定向至升级页。宿主机离线或无法提交时返回 503，请求方法错误返回 405。
 
@@ -98,6 +98,8 @@ Worker 在账号评分资料中保存完整的比赛历史，包含来源时间�
 | POST | `check/` | 请求检查固定主分支 |
 | POST | `upgrade/` | `revision` 为最近检查的完整小写 SHA；过期版本、已部署版本或恢复锁定返回 409，执行前再次核对远端 |
 | POST | `settings/` | `mode` 取 `auto`、`notify`、`off`；`time` 为北京时间 `HH:MM`，无效返回 400 |
+
+升级页支持查询参数 `page`（每页 20 条）。宿主机 `control/status.json` 和管理员状态接口的 `history` 数组按安装顺序倒排。每项包含完整 SHA `revision` 和北京时间字符串 `installed_at`（YYYY-MM-DD HH:mm:ss）。首次基线验证成功或正式切换成功时，历史与当前版本一起写入。旧状态缺少历史时，读取接口返回已知当前版本，时间为 null。检查、演练及失败回退均保留已有历史。
 
 宿主机经 HTTPS Git fetch 读取 `https://github.com/xingchen7749/SolveTrail.git` 的 `refs/heads/main`，公开仓库无需平台账号凭据。远端不可用、提交分叉或演练失败时保留当前版本。容器内控制目录由部署覆盖文件设置 `SOLVETRAIL_UPDATE_DIR`。宿主机向本机映射端口发起 `GET /site-health/`，成功返回文本 `ready`，表示应用可查询已迁移的数据库与启用管理员。切换期间应用对其他路径返回 503，容器重建时可能暂时无法连接。[部署与恢复](site-updates.md)
 
@@ -113,11 +115,9 @@ Worker 在账号评分资料中保存完整的比赛历史，包含来源时间�
 | --- | --- |
 | `users/` | 按 `q` 搜索用户名、姓、名或邮箱，翻页保留条件。 |
 | `users/new/` | 使用 `username`、`password1`、`password2` 创建普通用户。 |
-| `users/{pk}/` | 编辑 `username`、`first_name`、`last_name`、`email`、`groups`、`user_permissions`；普通用户还可设置 `is_active`。组和直接权限字段可提交多个主键。 |
+| `users/{pk}/` | 编辑 `username`、`first_name`、`last_name`、`email`、`user_permissions`；普通用户还可设置 `is_active`。直接权限字段可提交多个主键。 |
 | `users/{pk}/password/` | 使用 `new_password1`、`new_password2` 设置新密码。修改自己的密码会更新当前登录会话。 |
-| `groups/` | 权限组列表及成员数，可按 `q` 搜索组名。 |
-| `groups/new/`、`groups/{pk}/` | 使用 `name`、`permissions` 新建或编辑权限组；权限字段可提交多个主键。 |
-| `users/{pk}/delete/`、`groups/{pk}/delete/` | GET 预览影响范围；POST 携带页面返回的 `confirmation` 确认。确认值缺失、范围变化或用户有运行中任务时返回 409。删除唯一管理员返回 403。 |
+| `users/{pk}/delete/` | GET 预览影响范围；POST 携带页面返回的 `confirmation` 确认。确认值缺失、范围变化或用户有运行中任务时返回 409。删除唯一管理员返回 403。 |
 
 ## 站内同步接口
 
@@ -220,23 +220,25 @@ Worker 在账号评分资料中保存完整的比赛历史，包含来源时间�
 
 牛客 Tracker 目录按原列表顺序展示题目，缺失题号时用数字展示顺序。归档匹配优先使用数字题目 ID，同条目录数据的练习链接 UUID 也可用于矩阵 AC 匹配。只有上游提供的比赛题号或对应比赛题目链接可以登记题位映射。已有映射冲突时，目录继续发布，并使用独立题目 ID。
 
-## 域名与 HTTPS
+## 个人账号
 
-管理员页面 `GET /admin-console/domains/` 和只读 JSON `GET /admin-console/domains/status/` 显示宿主机连接、能力、代理模式、当前域名、配置版本、操作修订号、候选阶段、确认截止时间（Unix 秒）、最近检查得到的证书到期日期（UTC）及操作记录。离线时可查看已保存的状态。证书私钥及站点校验值不在 JSON 中。
+`GET /settings/profile/` 显示本人用户名、当前头像和三个修改入口。
 
-`POST /admin-console/domains/<action>/` 使用登录管理员身份和 CSRF。所有操作提交 `name` 和当前 `revision`。域名会规范为小写 ASCII，接受国际化域名；不接受 URL、IP、端口或通配符。
+`GET /settings/profile/avatar/change/` 显示上传与裁剪表单。同路径 POST 使用 multipart/form-data 的 `avatar` 字段上传 JPEG、PNG 或 WebP，最大 5 MiB、1600 万像素。可选字段 `crop_zoom` 为整数百分比（100–400，默认 100），`crop_x`、`crop_y` 为水平、垂直可移动距离的百分比（0–100，默认各 50）。校正方向后，100% 缩放取照片短边为正方形边长；放大时边长按比例缩短，至少取一个像素。按所选区域生成 256 × 256 PNG。参数无效时返回表单错误并保留原头像。成功后重定向回个人账号页。旧入口 `POST /settings/profile/` 仍接受 `action=avatar` 和相同上传字段。该入口的 `action=username` 或 `action=password` 重定向到对应的验证页，未知操作返回 400。
 
-| action | 用途及参数 |
+| 修改页 | 验证通过后提交的字段 |
 | --- | --- |
-| add、change | 添加或更改用途。表单 `role` 为 `independent` 或 `redirect`，首个域名自动成为候选主域名 |
-| promote、disable | 提升候选主域名、停用非主域名 |
-| confirm | 仅候选域名 HTTPS 管理员会话可提交。`old` 为 independent、redirect 或 disabled |
-| check、retry、cancel | 检测已启用域名、重试失败配置、取消候选配置 |
+| `/settings/profile/username/` | `username`，按注册规则校验 |
+| `/settings/profile/password/` | `new_password1`、`new_password2`，应用站点密码规则 |
 
-写入队列后返回 302。宿主机按修订号忽略已消费的重复请求。页面过期返回 409，输入错误返回 400，权限或 CSRF 错误返回 403，方法错误返回 405，离线、维护或能力不匹配返回 503。阶段冲突和执行结果在页面和状态接口显示。
+两个页面的 GET 均显示当前密码表单。向同一路径 POST `step=verify` 和 `old_password`，成功后返回包含隐藏字段 `verification` 的修改表单。再 POST `step=save`、`verification` 及上表的新值。验证绑定登录用户、会话和操作，有效期为 5 分钟。同一会话完成新的验证会替换上一次验证。无效或过期时返回当前密码表单，字段错误可在有效期内修正。保存成功后消耗验证并重定向回个人账号页。改密后保留当前登录会话。
 
-宿主机对域名解析出的公网地址验证 TLS 主机名与信任链，访问固定的 `GET /.well-known/solvetrail-site` 核对站点，跳转入口还访问 `/records/?domain-check=1` 验证 Location。独立 HTTPS 后端只接受路由表中的 Host 和由可信代理覆盖的 HTTPS 协议头。跳转入口的 GET/HEAD 返回 302 并保留路径和查询，其他方法返回 405。
+所有写请求需 CSRF 令牌。匿名访问会转到登录页。`GET /settings/profile/avatar/` 返回本人头像，无头像时返回 404。响应按 Cookie 区分，私有缓存使用 ETag 重新验证。
 
 ## 个人外观
 
 `GET /settings/appearance/` 返回登录用户的外观表单。`POST` 需要登录会话与 CSRF 令牌。字段 `mode` 取 `system/light/dark`，`preset` 取 `solvetrail/chatgpt`。八个可选颜色字段由 `light_` 或 `dark_` 加 `accent`、`paper`、`ink`、`heatmap` 组成，值为 `#RRGGBB`，空值或省略表示使用预设。成功后重定向回设置页，输入无效时显示错误并保留已保存设置。
+
+## 管理员访问统计
+
+`GET /admin-console/analytics/` 返回只读 HTML 工作台，`page` 切换账号列表（每页 30 个）。匿名访问跳转登录，普通用户返回 403。页面展示按上海日期汇总的 DAU、PV、近 5 分钟活跃人数、功能使用量和最近登录来源。训练页内部 fetch 仅替换局部内容时使用 `X-SolveTrail-Fragment: 1` 或现有片段请求参数，后台状态接口不计访问。统计不增加对外网络请求。

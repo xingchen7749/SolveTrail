@@ -1,9 +1,6 @@
 from functools import wraps
 import re
 
-from django.conf import settings
-from deploy.site_domains import ACTIONS, ROLES, domain_name
-
 from django.contrib import messages
 from django.contrib.admin.models import ADDITION, CHANGE, DELETION, LogEntry
 from django.contrib.auth import get_user_model, update_session_auth_hash
@@ -22,8 +19,8 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods
 
-from .. import site_updates
-from ..forms import ConsoleGroupForm, ConsoleUserForm, RegisterForm
+from .. import analytics, site_updates
+from ..forms import ConsoleUserForm, RegisterForm
 from ..models import AdminMemberLink, CatalogJob, Contest, ContestParticipation, PlatformAccount, Record, SyncJob
 from .accounts import has_running_jobs
 from .common import is_valid_site_pk, paginate
@@ -53,64 +50,26 @@ def site_health(request):
 
 @administrator_only
 @require_http_methods(["GET"])
+def analytics_page(request):
+    users = get_user_model().objects.select_related("activity_summary").order_by("pk")
+    return render(request, "training/admin_console.html", {
+        "section": "analytics", "page_obj": paginate(request, users), **analytics.report(),
+    })
+
+
+@administrator_only
+@require_http_methods(["GET"])
 def site_updates_page(request):
-    return render(request, "training/admin_console.html", {"section": "updates", "update": site_updates.summary()})
+    update = site_updates.summary()
+    return render(request, "training/admin_console.html", {
+        "section": "updates", "update": update, "history": paginate(request, update.get("history", []), 20),
+    })
 
 
 @administrator_only
 @require_http_methods(["GET"])
 def site_update_status(request):
     return JsonResponse(site_updates.summary())
-
-
-@administrator_only
-@require_http_methods(["GET"])
-def domains_page(request):
-    state = site_updates.domain_summary()
-    candidate = (state.get("pending") or {}).get("name")
-    can_confirm = settings.DOMAIN_INGRESS and request.is_secure() and request.get_host().lower().removesuffix(":443") == candidate
-    return render(request, "training/admin_console.html",
-                  {"section": "domains", "domains": state, "can_confirm": can_confirm})
-
-
-@administrator_only
-@require_http_methods(["GET"])
-def domains_status(request):
-    return JsonResponse(site_updates.domain_summary())
-
-
-@administrator_only
-@require_http_methods(["POST"])
-def domain_action(request, action):
-    state = site_updates.domain_summary()
-    if not state["writable"]:
-        return HttpResponse("宿主机离线、正在维护或尚未启用域名管理。", status=503)
-    try:
-        name = domain_name(request.POST.get("name"))
-        revision = int(request.POST.get("revision", ""))
-    except (TypeError, ValueError):
-        return HttpResponseBadRequest("请输入完整域名并刷新页面。")
-    if action not in ACTIONS:
-        return HttpResponseBadRequest("未知域名操作。")
-    if revision != state["revision"]:
-        return HttpResponse("页面状态已更新，请刷新。", status=409)
-    role = request.POST.get("role", "independent")
-    old = request.POST.get("old", "independent")
-    if role not in ROLES or old not in (*ROLES, "disabled"):
-        return HttpResponseBadRequest("域名用途无效。")
-    if action == "confirm":
-        pending = state.get("pending") or {}
-        if (not settings.DOMAIN_INGRESS or not request.is_secure()
-                or request.get_host().lower().removesuffix(":443") != name
-                or pending.get("name") != name or pending.get("stage") != "confirm"):
-            raise PermissionDenied
-    try:
-        site_updates.enqueue("domain", dict(operation=action, name=name, revision=revision, role=role, old=old),
-                             request.user.pk)
-    except OSError:
-        return HttpResponse("域名请求未能写入。", status=503)
-    messages.success(request, "已提交域名请求，刷新查看结果。")
-    return redirect("domains")
 
 
 @administrator_only
@@ -192,14 +151,14 @@ def console(request):
         user=request.user, content_type__in=content_types.values(),
     ).order_by("-action_time", "-pk")[:10]
     section = request.GET.get("section", "users")
-    if section not in ("users", "groups", "activity"):
+    if section not in ("users", "activity"):
         section = "users"
     return render(request, "training/admin_console.html", {
         "section": section, "entries": entries,
         "members": eligible_members().order_by("username"),
         "linked_member_id": (AdminMemberLink.objects.filter(administrator=request.user)
                              .values_list("member_id", flat=True).first()),
-        "user_count": get_user_model().objects.count(), "group_count": Group.objects.count(),
+        "user_count": get_user_model().objects.count(),
     })
 
 
@@ -212,23 +171,9 @@ def user_list(request):
         users = users.filter(Q(username__icontains=query) | Q(email__icontains=query)
                              | Q(first_name__icontains=query) | Q(last_name__icontains=query))
     return render_console_page(request, "training/console_list.html", {
-        "title": "用户管理", "user_list": True, "query": query, "page_obj": paginate(request, users),
+        "title": "用户管理", "query": query, "page_obj": paginate(request, users),
         "total": get_user_model().objects.count() if dialog_request(request) else None,
         "add_url": reverse("admin-user-add"), "edit_route": "admin-user-edit",
-    })
-
-
-@administrator_only
-@require_http_methods(["GET", "HEAD"])
-def group_list(request):
-    groups = Group.objects.annotate(member_count=Count("user")).order_by("name", "pk")
-    query = request.GET.get("q", "").strip()
-    if query:
-        groups = groups.filter(name__icontains=query)
-    return render_console_page(request, "training/console_list.html", {
-        "title": "权限组", "query": query, "page_obj": paginate(request, groups),
-        "total": Group.objects.count() if dialog_request(request) else None,
-        "add_url": reverse("admin-group-add"), "edit_route": "admin-group-edit",
     })
 
 
@@ -288,23 +233,6 @@ def user_password(request, pk):
     })
 
 
-@administrator_only
-@require_http_methods(["GET", "HEAD", "POST"])
-@transaction.atomic
-def group_edit(request, pk=None):
-    obj = target_for_request(request, Group, pk) if pk is not None else None
-    form = ConsoleGroupForm(request.POST if request.method == "POST" else None, instance=obj)
-    if save_form(request, form, CHANGE if obj else ADDITION):
-        if dialog_request(request):
-            return redirect("admin-group-edit", pk=form.instance.pk)
-        return redirect("admin-groups")
-    return render_console_page(request, "training/console_form.html", {
-        "title": f"编辑权限组 · {obj}" if obj else "新建权限组", "form": form,
-        "back_url": reverse("admin-groups"), "back_label": "权限组",
-        "delete_url": reverse("admin-group-delete", args=[pk]) if obj else "",
-    })
-
-
 def confirmation_key(obj, impact):
     return salted_hmac("console.delete", str((obj._meta.label, obj.pk, str(obj), impact))).hexdigest()
 
@@ -345,23 +273,4 @@ def user_delete(request, pk):
     return render_console_page(request, "training/console_delete.html", {
         "title": f"删除用户 · {obj}", "sources": sources, "impact": impact, "confirmation": key,
         "error": error, "back_url": reverse("admin-user-edit", args=[pk]),
-    }, status=409 if error else 200)
-
-
-@administrator_only
-@require_http_methods(["GET", "HEAD", "POST"])
-@transaction.atomic
-def group_delete(request, pk):
-    obj = target_for_request(request, Group, pk)
-    impact = {"移除成员关系": obj.user_set.count(), "移除权限关联": obj.permissions.count()}
-    key = confirmation_key(obj, impact)
-    if request.method == "POST" and request.POST.get("confirmation") == key:
-        log_action(request, obj, DELETION)
-        obj.delete()
-        messages.success(request, "已删除权限组。")
-        return redirect("admin-groups")
-    error = "请核对当前删除范围并确认。" if request.method == "POST" else ""
-    return render_console_page(request, "training/console_delete.html", {
-        "title": f"删除权限组 · {obj}", "impact": impact, "confirmation": key, "error": error,
-        "back_url": reverse("admin-group-edit", args=[pk]),
     }, status=409 if error else 200)

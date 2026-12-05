@@ -1,24 +1,4 @@
 (() => {
-  const domains = document.querySelector("[data-domain-status]");
-  if (domains) {
-    let editing = false;
-    document.querySelector(".workbench-panel").addEventListener("input", () => { editing = true; });
-    async function checkDomains() {
-      if (document.hidden || editing) return;
-      try {
-        const reply = await fetch(domains.dataset.domainStatus, {cache: "no-store"});
-        if (!reply.ok || reply.redirected) return;
-        const state = await reply.json();
-        const changed = String(state.revision ?? "") !== domains.dataset.revision
-          || (state.connected ? "1" : "0") !== domains.dataset.connected;
-        if (changed && !editing) location.reload();
-      } catch {
-        // The manual refresh link also works if the host or browser goes offline.
-      }
-    }
-    setInterval(checkDomains, 5000);
-    return;
-  }
   const opener = document.querySelector("[data-console-open]");
   const dialog = document.querySelector(".console-dialog");
   if (!opener || !dialog?.showModal) return;

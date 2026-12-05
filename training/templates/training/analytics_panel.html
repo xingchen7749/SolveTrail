@@ -1,0 +1,20 @@
+<h2>访问统计</h2>
+<dl class="account-metrics">
+  <div><dt>今日活跃账号</dt><dd>{{ dau }}</dd></div>
+  <div><dt>累计访问次数</dt><dd>{{ pv|default:"0" }}</dd></div>
+  <div><dt>近 5 分钟活跃账号</dt><dd>{{ online }}</dd></div>
+</dl>
+<p>按北京时间统计已登录账号。整页浏览计入访问次数，登录、浏览或成功发起任务计入活跃。{% if first_day %}首次采集于 {{ first_day|date:"Y-m-d" }}。{% else %}暂无采集记录。{% endif %}</p>
+<h3>每日访问</h3>
+<div class="table-wrap"><table><thead><tr><th>日期</th><th>活跃账号</th><th>访问次数</th></tr></thead><tbody>
+{% for row in daily %}<tr><td>{{ row.day|date:"Y-m-d" }}</td><td>{{ row.dau }}</td><td>{{ row.pv }}</td></tr>{% empty %}<tr><td colspan="3">暂无访问记录</td></tr>{% endfor %}
+</tbody></table></div>
+<h3>功能使用次数</h3>
+<div class="table-wrap"><table><thead><tr><th>功能</th><th>次数</th></tr></thead><tbody>
+{% for label,total in features %}<tr><td>{{ label }}</td><td>{{ total }}</td></tr>{% empty %}<tr><td colspan="2">暂无使用记录</td></tr>{% endfor %}
+</tbody></table></div>
+<h3>账号活动</h3>
+<div class="table-wrap"><table><thead><tr><th>账号 ID</th><th>用户名</th><th>最后登录</th><th>最后活跃</th><th>最近登录 IP</th><th>大致地区</th></tr></thead><tbody>
+{% for item in page_obj %}<tr><td>{{ item.pk }}</td><td>{{ item.username }}</td><td>{{ item.last_login|date:"Y-m-d H:i"|default:"尚未登录" }}</td><td>{{ item.activity_summary.last_active_at|date:"Y-m-d H:i"|default:"暂无记录" }}</td><td>{{ item.activity_summary.login_ip|default:"未知" }}</td><td>{{ item.activity_summary.login_region|default:"未知" }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% include 'training/pagination.html' %}

@@ -1,0 +1,22 @@
+{% extends "training/settings_base.html" %}
+{% block title %}个人账号 · SolveTrail{% endblock %}
+{% block settings_content %}
+<div class="profile-settings">
+  <section class="panel">
+    <h2>用户名</h2>
+    <p>{{ user.get_username }}</p>
+    <a class="button" href="{% url 'profile-username' %}">修改用户名</a>
+  </section>
+  <section class="panel">
+    <h2>头像</h2>
+    <div class="panel-actions">
+      {% include "training/avatar.html" %}
+      <a class="button" href="{% url 'profile-avatar-change' %}">换头像</a>
+    </div>
+  </section>
+  <section class="panel">
+    <h2>密码</h2>
+    <a class="button" href="{% url 'profile-password' %}">修改密码</a>
+  </section>
+</div>
+{% endblock %}

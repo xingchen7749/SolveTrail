@@ -692,7 +692,9 @@ class PlatformSyncTests(TestCase):
         self.assertIsNone(send.call_args.args[0].get_header("Cookie"))
         self.assertContains(self.client.get(reverse("accounts")), "0 场 Rated 比赛")
         record = Record.objects.get()
-        self.assertContains(self.client.get(reverse("problem", args=[record.problem_id])), "洛谷 同步")
+        detail = self.client.get(reverse("problem", args=[record.problem_id]))
+        self.assertContains(detail, "<td>72</td>", html=True)
+        self.assertNotContains(detail, "洛谷 同步")
 
         self.client.post(reverse("start-sync", args=[account.pk]))
         send.side_effect = RuntimeError(secret)

@@ -171,8 +171,7 @@ class UserAdminTests(TestCase):
         self.assertRedirects(self.client.post(reverse("login"), {
             "username": "admin", "password": "admin123", "next": reverse("dashboard"),
         }), reverse("dashboard"))
-        for model in ("user", "group"):
-            self.assertEqual(self.client.get(reverse(f"admin-{model}s")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("admin-users")).status_code, 200)
 
         change = reverse("admin-user-edit", args=[admin.pk])
         self.assertRedirects(self.client.post(change, {
@@ -309,32 +308,12 @@ class AdminConsoleTests(TestCase):
     def setUpTestData(cls):
         cls.owner = get_user_model().objects.create_superuser("owner", password="Example-owner!928")
 
-    def test_domain_console_permissions_and_requests(self):
-        url = reverse("domains")
-        status = reverse("domains-status")
-        add = reverse("domain-action", args=["add"])
-        self.assertRedirects(self.client.get(url), reverse("login") + "?next=" + url)
-        self.client.force_login(get_user_model().objects.create_user("viewer"))
-        self.assertEqual(self.client.get(status).status_code, 403)
-        self.assertEqual(self.client.post(add).status_code, 403)
+    def test_removed_domain_routes(self):
         self.client.force_login(self.owner)
-        with patch("training.site_updates.summary", return_value={"connected": True}):
-            self.assertContains(self.client.get(url), "安装支持域名管理")
-            self.assertEqual(self.client.post(add).status_code, 503)
-        data = dict(name="TRAIN.Example.COM.", role="independent", revision=3)
-        state = {"writable": True, "connected": True, "supported": True, "revision": 3, "rows": []}
-        with patch("training.site_updates.domain_summary", return_value=state), patch("training.site_updates.enqueue") as send:
-            self.assertContains(self.client.get(url), "添加并验证主域名")
-            self.assertEqual(self.client.get(status).json()["revision"], 3)
-            self.assertEqual(self.client.get(add).status_code, 405)
-            guarded = Client(enforce_csrf_checks=True)
-            guarded.force_login(self.owner)
-            self.assertEqual(guarded.post(add, data).status_code, 403)
-            self.assertEqual(self.client.post(add, dict(data, revision=2)).status_code, 409)
-            self.assertEqual(self.client.post(add, dict(data, name="https://example.org")).status_code, 400)
-            self.assertRedirects(self.client.post(add, data), url)
-            self.assertEqual(send.call_args.args[1]["name"], "train.example.com")
-            self.assertEqual(self.client.post(reverse("domain-action", args=["confirm"]), data).status_code, 403)
+        self.assertNotContains(self.client.get(reverse("admin-console")), "/admin-console/domains/")
+        for path in ("/admin-console/domains/", "/admin-console/domains/status/", "/.well-known/solvetrail-site"):
+            self.assertEqual(self.client.get(path).status_code, 404)
+        self.assertEqual(self.client.post("/admin-console/domains/add/").status_code, 404)
 
     def test_update_console_uses_login_identity_and_checked_revision(self):
         member = get_user_model().objects.create_user("sample")
@@ -361,6 +340,29 @@ class AdminConsoleTests(TestCase):
             self.assertRedirects(self.client.post(apply, {"revision": revision}), url)
             enqueue.assert_called_once_with("upgrade", {"revision": revision}, self.owner.pk)
 
+    def test_upgrade_history_legacy_and_pagination(self):
+        from deploy.site_updater import Host, write
+        self.client.force_login(self.owner)
+        with TemporaryDirectory() as tmp:
+            host = Host(Path(tmp))
+            host.control.mkdir()
+            original = "a" * 40
+            host.state = {"current": original}
+            write(host.status, host.state)
+            with patch("training.site_updates.directory", return_value=host.control):
+                url = reverse("site-updates")
+                self.assertContains(self.client.get(url), "未记录")
+                for index in range(20):
+                    host.record_version(f"{index:040x}")
+                page = self.client.get(url)
+                self.assertContains(page, "下一页")
+                self.assertContains(page, "<strong>当前版本</strong>", count=1)
+                self.assertNotContains(page, original)
+                self.assertContains(self.client.get(url, {"page": 2}), original)
+                rows = self.client.get(reverse("site-update-status")).json()["history"]
+                self.assertEqual(rows[-1], {"revision": original, "installed_at": None})
+                self.assertEqual(rows[0]["revision"], host.state["current"])
+
     def test_update_settings_are_delivered_to_host(self):
         from deploy.site_updater import Host, write
         self.client.force_login(self.owner)
@@ -384,7 +386,7 @@ class AdminConsoleTests(TestCase):
     def test_login_destinations(self):
         credentials = {"username": self.owner.username, "password": "Example-owner!928"}
         self.assertRedirects(self.client.post(reverse("login"), credentials), reverse("dashboard"))
-        for target in ("admin-users", "admin-group-add"):
+        for target in ("admin-users", "admin-user-add"):
             self.client.logout()
             url = reverse(target)
             response = self.client.get(url, follow=True)
@@ -396,38 +398,30 @@ class AdminConsoleTests(TestCase):
     def test_retired_routes_and_csrf(self):
         client = Client(enforce_csrf_checks=True)
         client.force_login(self.owner)
-        for url in ("/admin/", "/admin/login/", "/admin/auth/user/add/", "/admin/auth/group/"):
+        for url in ("/admin/", "/admin/login/", "/admin/auth/user/add/", "/admin/auth/group/",
+                    "/admin-console/groups/", "/admin-console/groups/new/",
+                    "/admin-console/groups/1/", "/admin-console/groups/1/delete/"):
             self.assertEqual(client.get(url).status_code, 404)
             self.assertEqual(client.post(url).status_code, 404)
-        for name in ("admin-group-add", "admin-user-add"):
-            self.assertEqual(client.post(reverse(name), {}).status_code, 403)
+        self.assertEqual(client.post(reverse("admin-user-add"), {}).status_code, 403)
 
-    def test_group_membership_permissions_and_delete_confirmation(self):
+    def test_edit_preserves_group_membership_and_updates_direct_permissions(self):
         self.client.force_login(self.owner)
-        perm = Permission.objects.get(content_type__app_label="auth", codename="change_user")
-        self.assertRedirects(self.client.post(reverse("admin-group-add"), {
-            "name": "Practice", "permissions": [perm.pk],
-        }), reverse("admin-groups"))
-        group = Group.objects.get(name="Practice")
-        self.assertEqual(list(group.permissions.all()), [perm])
         trainee = get_user_model().objects.create_user("trainee")
-        self.client.post(reverse("admin-user-edit", args=[trainee.pk]), {
-            "username": trainee.username, "is_active": "on", "groups": [group.pk], "user_permissions": [perm.pk],
-        })
+        group = Group.objects.create(name="Practice")
+        trainee.groups.add(group)
+        perm = Permission.objects.get(content_type__app_label="auth", codename="change_user")
+        url = reverse("admin-user-edit", args=[trainee.pk])
+        self.assertNotContains(self.client.get(url), 'name="groups"')
+        self.assertRedirects(self.client.post(url, {
+            "username": "renamed", "is_active": "on", "user_permissions": [perm.pk],
+        }), reverse("admin-users"))
+        trainee.refresh_from_db()
+        self.assertEqual(trainee.username, "renamed")
         self.assertEqual(list(trainee.groups.all()), [group])
         self.assertEqual(list(trainee.user_permissions.all()), [perm])
-        self.assertRedirects(self.client.post(reverse("admin-group-edit", args=[group.pk]), {
-            "name": "Renamed",
-        }), reverse("admin-groups"))
-        url = reverse("admin-group-delete", args=[group.pk])
-        self.assertEqual(self.client.post(url).status_code, 409)
-        page = self.client.get(url)
-        self.assertContains(page, "移除成员关系：1")
-        self.assertRedirects(self.client.post(url, {"confirmation": page.context["confirmation"]}), reverse("admin-groups"))
-        self.assertFalse(trainee.groups.exists())
-        self.assertEqual(LogEntry.objects.filter(user=self.owner, object_repr="Renamed").count(), 2)
         self.client.force_login(trainee)
-        for name in ("admin-users", "admin-groups", "admin-user-add", "admin-group-add"):
+        for name in ("admin-console", "admin-users", "admin-user-add"):
             self.assertEqual(self.client.get(reverse(name)).status_code, 403)
 
     def test_user_delete_previews_records_and_blocks_running_jobs(self):
@@ -457,27 +451,29 @@ class AdminConsoleTests(TestCase):
     def test_dialog_create_edit_filter_delete_and_errors(self):
         self.client.force_login(self.owner)
         headers = {"X-SolveTrail-Dialog": "1"}
-        group_list = reverse("admin-groups")
-        get_list = self.client.get(group_list, headers=headers)
+        users_url = reverse("admin-users")
+        get_list = self.client.get(users_url, headers=headers)
         self.assertContains(get_list, 'data-console-pane="list"')
         self.assertNotContains(get_list, 'class="rail"')
-        new = self.client.post(reverse("admin-group-add"), {"name": "Practice"}, headers=headers)
-        group = Group.objects.get(name="Practice")
-        edit = reverse("admin-group-edit", args=[group.pk])
+        new = self.client.post(reverse("admin-user-add"), {
+            "username": "practice", "password1": "Example-user!928", "password2": "Example-user!928",
+        }, headers=headers)
+        user = get_user_model().objects.get(username="practice")
+        edit = reverse("admin-user-edit", args=[user.pk])
         self.assertRedirects(new, edit, fetch_redirect_response=False)
-        invalid = self.client.post(edit, {"name": ""}, headers=headers)
+        invalid = self.client.post(edit, {"username": ""}, headers=headers)
         self.assertContains(invalid, 'data-console-pane="detail"')
         self.assertTrue(invalid.context["form"].errors)
-        self.client.post(edit, {"name": "Renamed"}, headers=headers)
-        filtered = self.client.get(group_list, {"q": "Practice"}, headers=headers)
-        self.assertContains(filtered, 'data-total="1"')
+        self.client.post(edit, {"username": "Renamed"}, headers=headers)
+        filtered = self.client.get(users_url, {"q": "Practice"}, headers=headers)
+        self.assertContains(filtered, 'data-total="2"')
         self.assertEqual(filtered.context["page_obj"].paginator.count, 0)
-        url = reverse("admin-group-delete", args=[group.pk])
+        url = reverse("admin-user-delete", args=[user.pk])
         stale = self.client.post(url, {}, headers=headers)
         self.assertContains(stale, "请核对当前删除范围", status_code=409)
         self.client.post(url, {"confirmation": stale.context["confirmation"]}, headers=headers)
         self.assertEqual(LogEntry.objects.filter(user=self.owner).count(), 3)
-        self.assertFalse(Group.objects.exists())
+        self.assertFalse(get_user_model().objects.filter(pk=user.pk).exists())
 
     def test_search_user_pagination_preserves_filter(self):
         users = get_user_model()
@@ -502,7 +498,9 @@ class AdminConsoleTests(TestCase):
         self.assertContains(page, "管理全部账号")
         self.assertContains(page, reverse("admin-users"))
         group_page = self.client.get(url, {"section": "groups"})
-        self.assertContains(group_page, reverse("admin-groups"))
+        self.assertContains(group_page, "管理全部账号")
+        self.assertEqual(group_page.context["section"], "users")
+        self.assertNotContains(page, "权限组")
         self.assertContains(self.client.get(url, {"section": "activity"}), "暂无管理操作")
         self.assertEqual(self.client.post(url).status_code, 405)
 
