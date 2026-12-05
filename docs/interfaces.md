@@ -237,7 +237,7 @@ Worker 在账号评分资料中保存完整的比赛历史，包含来源时间�
 
 ## 个人外观
 
-`GET /settings/appearance/` 返回登录用户的外观表单。`POST` 需要登录会话与 CSRF 令牌。字段 `mode` 取 `system/light/dark`，`preset` 取 `solvetrail/chatgpt`。八个可选颜色字段由 `light_` 或 `dark_` 加 `accent`、`paper`、`ink`、`heatmap` 组成，值为 `#RRGGBB`，空值或省略表示使用预设。成功后重定向回设置页，输入无效时显示错误并保留已保存设置。
+`GET /settings/appearance/` 返回登录用户的外观表单。`POST` 需要登录会话与 CSRF 令牌。字段 `mode` 取 `system/light/dark`。旧表单提交的 `preset` 字段会被忽略。八个可选颜色字段由 `light_` 或 `dark_` 加 `accent`、`paper`、`ink`、`heatmap` 组成，值为 `#RRGGBB`，空值或省略表示使用对应模式的默认颜色。成功后重定向回设置页，输入无效时显示错误并保留已保存设置。
 
 ## 管理员访问统计
 
