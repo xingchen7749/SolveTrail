@@ -372,6 +372,37 @@ class AdminConsoleTests(TestCase):
                 self.assertEqual(rows[-1], {"revision": original, "installed_at": None})
                 self.assertEqual(rows[0]["revision"], host.state["current"])
 
+    def test_manual_check_displays_only_requested_results(self):
+        from deploy.site_updater import Host
+        self.client.force_login(self.owner)
+        with TemporaryDirectory() as tmp:
+            host = Host(Path(tmp))
+            (host.control / "requests").mkdir(parents=True)
+            (host.control / "heartbeat").touch()
+            sha = "a" * 40
+            host.state = {}
+            host.publish(current=sha, latest=sha, checked="previous", message="已是最新版本。")
+            with patch("training.site_updates.directory", return_value=host.control):
+                url = self.client.post(reverse("site-update-check")).url
+                self.assertContains(self.client.get(url), "等待宿主机检查")
+                self.assertNotContains(self.client.get(url), "previous")
+                status = reverse("site-update-status") + "?" + url.split("?")[1]
+
+                def fetch():
+                    self.assertEqual(self.client.get(status).json()["check_phase"], "running")
+                    return sha
+
+                with patch.object(host, "fetch", side_effect=fetch), patch.object(host, "git"), patch.object(
+                        host, "api_revision", return_value=sha), patch.object(host, "upgrade") as upgrade:
+                    host.tick()
+                    upgrade.assert_not_called()
+                result = self.client.get(status).json()
+                self.assertEqual(result["check_phase"], "done")
+                self.assertEqual(result["message"], "已是最新版本。")
+                self.assertEqual(len(result["routes"]), 2)
+                host.publish(manual_check={}, routes=[])
+                self.assertContains(self.client.get(url), "核对宿主机状态目录")
+
     def test_update_settings_are_delivered_to_host(self):
         from deploy.site_updater import Host, write
         self.client.force_login(self.owner)

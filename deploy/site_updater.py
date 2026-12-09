@@ -276,8 +276,14 @@ class Host:
             data = json.load(response)
         return data.get("sha") if isinstance(data, dict) else None
 
-    def check(self):
-        self.publish(latest="", message="正在检查 GitHub 线路。")
+    def check(self, request_id=None):
+        def report(phase, **result):
+            if request_id:
+                result["manual_check"] = dict(id=request_id, phase=phase, **result)
+            self.publish(**result)
+
+        report("running", latest="", checked="", routes=[], message="正在检查版本和 GitHub 线路。")
+
         def measure(name, probe):
             started = time.monotonic()
             try:
@@ -290,15 +296,22 @@ class Host:
 
         latest, git_route = measure("GitHub Git 直连", self.fetch)
         _, api_route = measure("GitHub API 直连", self.api_revision)
-        self.publish(routes=[git_route, api_route], checked=datetime.now(BEIJING).strftime("%Y-%m-%d %H:%M:%S"))
+        result = dict(routes=[git_route, api_route], checked=datetime.now(BEIJING).strftime("%Y-%m-%d %H:%M:%S"))
         if latest is None:
-            raise Stopped("GitHub Git 拉取失败，请查看线路状态及宿主机日志。")
-        try:
-            self.git("merge-base", "--is-ancestor", self.state["current"], latest)
-        except Stopped:
-            raise Stopped("远端版本与当前版本分叉，请人工核对。") from None
-        self.publish(latest=latest, message="已是最新版本。" if latest == self.state["current"] else "发现新版本。")
-        return latest
+            message = "GitHub Git 拉取失败，无法判断是否可更新。"
+        else:
+            try:
+                self.git("merge-base", "--is-ancestor", self.state["current"], latest)
+            except (OSError, ValueError, subprocess.TimeoutExpired):
+                message = "宿主机未能完成版本校验，无法判断是否可更新。"
+            except Stopped:
+                message = "版本已分叉，请人工核对。"
+            else:
+                report("done", latest=latest, message="已是最新版本。" if latest == self.state["current"]
+                       else "发现可升级版本。", **result)
+                return latest
+        report("done", latest="", message=message, **result)
+        raise Stopped(message)
 
     def dump(self, destination):
         with destination.open("xb") as stream:
@@ -518,7 +531,7 @@ class Host:
             if action == "settings":
                 self.publish(schedule=validate_schedule(payload), message="定时设置已保存。")
             elif action == "check":
-                self.check()
+                self.check(path.stem)
             elif action == "upgrade":
                 self.upgrade(payload.get("revision"))
             else:
@@ -533,6 +546,11 @@ class Host:
                 self.upgrade(latest)
 
     def confirm_startup(self):
+        check = self.state.get("manual_check", {})
+        if check.get("phase") == "running":
+            message = "宿主机检查中断，请重新检查。"
+            self.publish(manual_check=dict(check, phase="done", message=message), message=message)
+        self.publish(check_protocol=1)
         self.recover_interruption()
         if not self.state.get("recovery"):
             self.baseline()

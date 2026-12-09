@@ -1,5 +1,5 @@
 {% load static %}
-<div id="update-status-panel" data-status-url="{% url 'site-update-status' %}">
+<div id="update-status-panel" data-status-url="{% url 'site-update-status' %}{% if update.check_id %}?check={{ update.check_id }}{% endif %}">
 <header><h2>网站升级</h2><small data-connection>{% if update.connected %}宿主机已连接{% else %}宿主机未连接{% endif %}</small></header>
 <dl class="update-details">
   <dt>当前版本</dt><dd><code data-current>{{ update.current|default:"尚未建立基线" }}</code></dd>
@@ -9,14 +9,14 @@
     {% for route in update.routes %}<li>{{ route.name }}：{% if route.ok %}可用 · {{ route.seconds }} 秒{% else %}暂不可用{% endif %}</li>
     {% empty %}<li>GitHub Git 直连：尚未检测</li><li>GitHub API 直连：尚未检测</li>{% endfor %}
   </ul></dd>
-  <dt>升级状态</dt><dd data-message>{{ update.message|default:"请在部署主机上安装并启动升级程序。" }}</dd>
+  <dt>升级状态</dt><dd data-message role="status">{{ update.message|default:"请在部署主机上安装并启动升级程序。" }}</dd>
   <dt data-result-label {% if not update.last_result %}hidden{% endif %}>上次升级结果</dt><dd data-result {% if not update.last_result %}hidden{% endif %}>{{ update.last_result }}</dd>
 </dl>
 <p data-recovery {% if not update.recovery %}hidden{% endif %} role="alert">升级已暂停。请在宿主机按恢复文档核对数据库、镜像和运行状态。</p>
 <div data-controls {% if not update.connected %}hidden{% endif %}>
 <div class="update-actions">
-<form method="post" action="{% url 'site-update-check' %}">{% csrf_token %}<button>立即检查</button></form>
-<form data-apply {% if not update.latest or update.latest == update.current or update.recovery %}hidden{% endif %} method="post" action="{% url 'site-update-apply' %}">{% csrf_token %}
+<form data-check method="post" action="{% url 'site-update-check' %}">{% csrf_token %}<button>立即检查</button></form>
+<form data-apply {% if not update.latest or update.latest == update.current or update.recovery or update.stale_check %}hidden{% endif %} method="post" action="{% url 'site-update-apply' %}">{% csrf_token %}
 <input type="hidden" name="revision" value="{{ update.latest }}"><button>升级到此版本</button></form>
 </div>
 <form class="filters" method="post" action="{% url 'site-update-settings' %}">{% csrf_token %}

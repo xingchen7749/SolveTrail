@@ -193,7 +193,7 @@
     field("recovery").hidden = !state.recovery;
     field("controls").hidden = !state.connected;
     const apply = field("apply");
-    apply.hidden = !state.latest || state.latest === state.current || state.recovery;
+    apply.hidden = !state.latest || state.latest === state.current || state.recovery || state.stale_check;
     apply.elements.revision.value = state.latest || "";
     const routes = state.routes?.length ? state.routes : [{name: "GitHub Git 直连"}, {name: "GitHub API 直连"}];
     field("routes").replaceChildren(...routes.map(route => {
@@ -206,6 +206,12 @@
     }));
   }
 
+  field("check").addEventListener("submit", () => {
+    field("message").textContent = "等待宿主机检查。";
+    field("routes").replaceChildren();
+    field("latest").textContent = field("checked").textContent = "等待本次检查";
+    field("apply").hidden = true;
+  });
   async function refresh() {
     try {
       const response = await fetch(panel.dataset.statusUrl, {cache: "no-store"});

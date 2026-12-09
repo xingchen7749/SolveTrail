@@ -86,6 +86,8 @@ class ScheduleTests(unittest.TestCase):
                 state = updater.read(host.status)
                 self.assertEqual(state["latest"], revision if git_ok and ancestor else "")
                 self.assertTrue(state["checked"])
+                self.assertIn("无法判断是否可更新" if not git_ok else
+                              ("发现可升级版本" if ancestor else "版本已分叉"), state["message"])
                 for route, ok in zip(state["routes"], (git_ok, api == revision), strict=True):
                     self.assertEqual(route["ok"], ok)
                     self.assertEqual("seconds" in route, ok)

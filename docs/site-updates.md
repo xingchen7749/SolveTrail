@@ -49,6 +49,8 @@ systemctl --user enable --now solvetrail-updater.service
 
 两个平台均应先核对控制台已连接、当前 SHA 与数据库中的账号和记录，再点击「立即检查」。日常重启继续在原部署目录使用 `docker compose up -d --no-build`。生成的覆盖文件指向当前发布目录与固定 SHA 镜像。维护者变更 `.env`、Compose、挂载、项目名或升级程序时，应停用协调器并重新核对基线。
 
+若页面提示宿主机未回报请求编号或线路结果，请先核对正在执行的脚本。Windows 用 `(Get-ScheduledTask -TaskName 'SolveTrail Site Updater').Actions` 查看启动参数，Linux 用 `systemctl --user cat solvetrail-updater` 查看 ExecStart。将启动路径下的 `site_updater.py` 与已部署版本的 `deploy/site_updater.py` 比较。确认当前没有升级或恢复操作后，停止对应任务或用户服务，把已核对版本的脚本复制到原状态目录，保留配置、备份和数据库。重新启动任务或服务，再点「立即检查」，核对本次检查时间与两条线路的结果。
+
 已有部署要启用 GitHub 线路检测或开始记录每次升级的完成时间，请在宿主机协调器空闲时停止它，将新版 `deploy/site_updater.py` 替换到原安装目录并重新启动协调器，保留原状态目录。网页代码和宿主机程序都更新后，控制台即可显示新记录。
 
 ## 升级和备份

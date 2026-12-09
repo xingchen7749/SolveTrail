@@ -123,7 +123,7 @@ def automatic_updates(request):
 @administrator_only
 @require_http_methods(["GET"])
 def site_updates_page(request):
-    update = site_updates.summary()
+    update = site_updates.summary(request.GET.get("check"))
     return render(request, "training/admin_console.html", {
         "section": "updates", "update": update, "history": paginate(request, update.get("history", []), 20),
     })
@@ -132,7 +132,7 @@ def site_updates_page(request):
 @administrator_only
 @require_http_methods(["GET"])
 def site_update_status(request):
-    return JsonResponse(site_updates.summary())
+    return JsonResponse(site_updates.summary(request.GET.get("check")))
 
 
 @administrator_only
@@ -153,9 +153,11 @@ def site_update_request(request, action):
             return HttpResponse("请重新核对版本与恢复状态。", status=409)
         payload["revision"] = revision
     try:
-        site_updates.enqueue(action, payload, request.user.pk)
+        request_id = site_updates.enqueue(action, payload, request.user.pk)
     except OSError:
         return HttpResponse("升级请求未能写入。", status=503)
+    if action == "check":
+        return redirect(f"{reverse('site-updates')}?check={request_id}")
     messages.success(request, "已提交到宿主机，刷新查看进度。")
     return redirect("site-updates")
 

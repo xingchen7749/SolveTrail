@@ -101,9 +101,11 @@ Worker 在账号评分资料中保存完整的比赛历史，包含来源时间�
 | --- | --- | --- |
 | GET | 空路径 | 升级控制台 |
 | GET | `status/` | JSON。含 `connected`、`schedule`、`routes`（旧状态或尚未检测时为空数组；每项包含线路名称 `name`、布尔值 `ok`，成功时包含耗时秒数 `seconds`）；已安装时返回 `current`、`latest` 和 `message`，有记录时包含 `checked`、`last_result`、`phase` 和 `recovery` |
-| POST | `check/` | 请求检查固定主分支 |
+| POST | `check/` | 请求检查固定主分支，重定向至带 `?check=<32 位小写十六进制请求编号>` 的升级页 |
 | POST | `upgrade/` | `revision` 为最近检查的完整小写 SHA；过期版本、已部署版本或恢复锁定返回 409，执行前再次核对远端 |
 | POST | `settings/` | `mode` 取 `auto`、`notify`、`off`；`time` 为北京时间 `HH:MM`，无效返回 400 |
+
+升级页和 `status/` 接受同一 `check` 参数。指定编号时，状态接口返回 `check_id` 和 `check_phase`（`queued`、`running`、`done` 或 `unknown`），版本结论、远端版本、检查时间和线路均对应本次请求。宿主机保留最近一次手动检查；旧编号或旧程序无法关联时显示提示。若检查结果与当前可升级版本不一致，`stale_check` 为真，页面隐藏升级按钮。
 
 升级页支持查询参数 `page`（每页 20 条）。宿主机 `control/status.json` 和管理员状态接口的 `history` 数组按安装顺序倒排。每项包含完整 SHA `revision` 和北京时间字符串 `installed_at`（YYYY-MM-DD HH:mm:ss）。首次基线验证成功或正式切换成功时，历史与当前版本一起写入。旧状态缺少历史时，读取接口返回已知当前版本，时间为 null。检查、演练及失败回退均保留已有历史。
 
