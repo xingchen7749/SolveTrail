@@ -2,6 +2,7 @@
 import argparse
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
+from http.client import HTTPException
 import hashlib
 import json
 import os
@@ -12,7 +13,7 @@ import subprocess
 import threading
 import time
 import uuid
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 REPOSITORY = "https://github.com/xingchen7749/SolveTrail.git"
 BEIJING = timezone(timedelta(hours=8))
@@ -266,9 +267,32 @@ class Host:
                 raise Stopped("应用挂载与部署基线不符。")
         return db["Image"]
 
+    def api_revision(self):
+        request = Request("https://api.github.com/repos/xingchen7749/SolveTrail/commits/main",
+                          headers={"Accept": "application/vnd.github+json", "User-Agent": "SolveTrail-Updater"})
+        with urlopen(request, timeout=25) as response:
+            if response.status != 200:
+                raise ValueError("Unexpected GitHub response")
+            data = json.load(response)
+        return data.get("sha") if isinstance(data, dict) else None
+
     def check(self):
-        self.publish(latest="", checked=datetime.now(BEIJING).strftime("%Y-%m-%d %H:%M:%S"))
-        latest = self.fetch()
+        self.publish(latest="", message="正在检查 GitHub 线路。")
+        def measure(name, probe):
+            started = time.monotonic()
+            try:
+                revision = probe()
+                if isinstance(revision, str) and re.fullmatch("[0-9a-f]{40}", revision):
+                    return revision, {"name": name, "ok": True, "seconds": round(time.monotonic() - started, 2)}
+            except (Stopped, OSError, ValueError, subprocess.TimeoutExpired, HTTPException):
+                pass
+            return None, {"name": name, "ok": False}
+
+        latest, git_route = measure("GitHub Git 直连", self.fetch)
+        _, api_route = measure("GitHub API 直连", self.api_revision)
+        self.publish(routes=[git_route, api_route], checked=datetime.now(BEIJING).strftime("%Y-%m-%d %H:%M:%S"))
+        if latest is None:
+            raise Stopped("GitHub Git 拉取失败，请查看线路状态及宿主机日志。")
         try:
             self.git("merge-base", "--is-ancestor", self.state["current"], latest)
         except Stopped:

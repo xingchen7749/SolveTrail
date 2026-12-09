@@ -75,7 +75,7 @@ Worker 在账号评分资料中保存完整的比赛历史，包含来源时间�
 
 ## 管理员自动更新
 
-`GET /admin-console/automatic-updates/` 显示两组定时设置、北京时间、最近派发摘要和日程来源状态。同路径 POST 要求管理员登录和 CSRF 令牌。`kind` 取 `accounts` 或 `calendar`。`action=save` 保存该组设置，`enabled=on` 为启用（省略即暂停），`times` 为逗号分隔的 24 小时时刻，如 `06:00, 18:00`。时间去重排序，启用须至少指定一个。时间无效时返回 200 并显示表单错误。无效组或操作返回 400。
+`GET /admin-console/automatic-updates/` 显示两组定时设置、北京时间、最近派发摘要和日程来源状态。同路径 POST 要求管理员登录和 CSRF 令牌。`kind` 取 `accounts` 或 `calendar`。`action=save` 保存该组设置，`enabled=on` 为启用（省略即暂停），同名字段 `times` 可重复提交，如 `times=06:00&times=18:00`，也兼容逗号分隔的旧格式。`action=add` 和 `action=remove:N`（N 为从 0 开始的行号）返回增删行后的草稿，供无 JavaScript 时编辑。保存时忽略空行，时间去重排序，启用须至少指定一个。时间无效时返回 200 并显示表单错误。无效组或操作返回 400。
 
 `action=run` 立即派发该组任务，保留原定时设置。账号批次覆盖启用用户的所有绑定账号，按平台可用范围增量更新；赛事日程覆盖各公开来源。成功后重定向回本页。普通用户返回 403，匿名请求转到登录页。
 
@@ -100,14 +100,14 @@ Worker 在账号评分资料中保存完整的比赛历史，包含来源时间�
 | 方法 | 路径（相对网站升级入口） | 输入和结果 |
 | --- | --- | --- |
 | GET | 空路径 | 升级控制台 |
-| GET | `status/` | JSON。含 `connected`、`schedule`；已安装时返回 `current`、`latest` 和 `message`，有记录时包含 `checked`、`last_result`、`phase` 和 `recovery` |
+| GET | `status/` | JSON。含 `connected`、`schedule`、`routes`（旧状态或尚未检测时为空数组；每项包含线路名称 `name`、布尔值 `ok`，成功时包含耗时秒数 `seconds`）；已安装时返回 `current`、`latest` 和 `message`，有记录时包含 `checked`、`last_result`、`phase` 和 `recovery` |
 | POST | `check/` | 请求检查固定主分支 |
 | POST | `upgrade/` | `revision` 为最近检查的完整小写 SHA；过期版本、已部署版本或恢复锁定返回 409，执行前再次核对远端 |
 | POST | `settings/` | `mode` 取 `auto`、`notify`、`off`；`time` 为北京时间 `HH:MM`，无效返回 400 |
 
 升级页支持查询参数 `page`（每页 20 条）。宿主机 `control/status.json` 和管理员状态接口的 `history` 数组按安装顺序倒排。每项包含完整 SHA `revision` 和北京时间字符串 `installed_at`（YYYY-MM-DD HH:mm:ss）。首次基线验证成功或正式切换成功时，历史与当前版本一起写入。旧状态缺少历史时，读取接口返回已知当前版本，时间为 null。检查、演练及失败回退均保留已有历史。
 
-宿主机经 HTTPS Git fetch 读取 `https://github.com/xingchen7749/SolveTrail.git` 的 `refs/heads/main`，公开仓库无需平台账号凭据。远端不可用、提交分叉或演练失败时保留当前版本。容器内控制目录由部署覆盖文件设置 `SOLVETRAIL_UPDATE_DIR`。宿主机向本机映射端口发起 `GET /site-health/`，成功返回文本 `ready`，表示应用可查询已迁移的数据库与启用管理员。切换期间应用对其他路径返回 503，容器重建时可能暂时无法连接。[部署与恢复](site-updates.md)
+宿主机经 HTTPS Git fetch 读取 `https://github.com/xingchen7749/SolveTrail.git` 的 `refs/heads/main`，公开仓库无需平台账号凭据。每次版本检查还匿名请求 `GET https://api.github.com/repos/xingchen7749/SolveTrail/commits/main`，网络超时 25 秒。HTTP 200 且 JSON 顶层 `sha` 为 40 位小写十六进制值时记为 API 可用。API 仅供诊断，升级仍以 Git 拉取和后继校验为准。Git 远端不可用、提交分叉或演练失败时保留当前版本。容器内控制目录由部署覆盖文件设置 `SOLVETRAIL_UPDATE_DIR`。宿主机向本机映射端口发起 `GET /site-health/`，成功返回文本 `ready`，表示应用可查询已迁移的数据库与启用管理员。切换期间应用对其他路径返回 503，容器重建时可能暂时无法连接。[部署与恢复](site-updates.md)
 
 所有管理路径使用网站登录页 `/login/`，沿用控制台首页的权限校验。旧 `/admin/`、`/admin/login/` 和 `/admin/auth/…` 路由返回 404。写操作通过 POST 提交并校验 CSRF 令牌。管理操作及其日志在同一事务中保存。
 

@@ -114,14 +114,13 @@ class AccountForm(forms.Form):
 
 class UpdateScheduleForm(forms.Form):
     enabled = forms.BooleanField(label="启用定时更新", required=False)
-    times = forms.CharField(label="每日更新时间（北京时间）", required=False, max_length=10000,
-                            widget=forms.TextInput(attrs={"placeholder": "08:00, 20:30"}))
+    times = forms.CharField(label="每日更新时间（北京时间）", required=False, max_length=10000)
 
     def clean_times(self):
         raw = self.cleaned_data["times"].replace("，", ",")
-        times = sorted({part.strip() for part in raw.split(",")}) if raw else []
+        times = sorted({part.strip() for part in raw.split(",") if part.strip()})
         if any(not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", value) for value in times):
-            raise forms.ValidationError("请按 HH:mm 填写时间，多个时间用逗号分隔。")
+            raise forms.ValidationError("请按 HH:mm 填写有效的时分。")
         if self.cleaned_data.get("enabled") and not times:
             raise forms.ValidationError("启用定时更新至少需要一个时间。")
         return times

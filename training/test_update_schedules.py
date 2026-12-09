@@ -30,7 +30,8 @@ class AutomaticUpdatesTests(TestCase):
         self.client.force_login(self.admin)
         AdminMemberLink.objects.create(administrator=self.admin, member=self.member)
         page = self.client.get(self.url)
-        self.assertContains(page, "06:00, 18:00")
+        self.assertContains(page, 'value="06:00"')
+        self.assertContains(page, 'value="18:00"')
         self.assertContains(self.post("accounts", "save", enabled="on"), "至少需要一个时间")
         self.assertContains(self.post("accounts", "save", times="24:00"), "请按 HH:mm")
         self.assertRedirects(self.post("accounts", "save", enabled="on", times="20:30, 08:00,08:00"), self.url)
@@ -55,6 +56,34 @@ class AutomaticUpdatesTests(TestCase):
         self.assertEqual(schedule.trigger, "手动")
         self.assertEqual(LogEntry.objects.filter(user=self.admin).count(), 4)
         self.assertFalse(CatalogJob.objects.exists())
+
+    def test_time_row_drafts_and_saved_slots(self):
+        for kind in ("accounts", "calendar"):
+            with self.subTest(kind=kind):
+                schedule = UpdateSchedule.objects.get(pk=kind)
+                original = (schedule.enabled, schedule.times, schedule.next_at)
+                logs = LogEntry.objects.count()
+                fields = {"times": ["21:30", "06:00"], "enabled": "on"}
+                page = self.post(kind, "add", **fields)
+                group = next(group for group in page.context["groups"] if group[0].pk == kind)
+                self.assertEqual(group[-1], ["21:30", "06:00", ""])
+                self.assertTrue(group[1]["enabled"].value())
+                page = self.post(kind, "remove:0", **fields)
+                self.assertEqual(next(g[-1] for g in page.context["groups"] if g[0].pk == kind), ["06:00"])
+                self.assertEqual(self.post(kind, "remove:2", **fields).status_code, 400)
+                self.assertContains(self.post(kind, "save", enabled="on", times=["", ""]), "至少需要一个时间")
+                schedule.refresh_from_db()
+                self.assertEqual((schedule.enabled, schedule.times, schedule.next_at), original)
+                self.assertEqual(LogEntry.objects.count(), logs)
+                self.assertRedirects(self.post(kind, "save", enabled="on", times=["21:30", "", "06:00", "06:00"]), self.url)
+                schedule.refresh_from_db()
+                self.assertEqual(schedule.times, ["06:00", "21:30"])
+                self.assertIn(schedule.next_at.astimezone(update_schedules.SHANGHAI).strftime("%H:%M"), schedule.times)
+                self.assertRedirects(self.post(kind, "save", times=[""]), self.url)
+                schedule.refresh_from_db()
+                self.assertFalse(schedule.enabled)
+                self.assertEqual(schedule.times, [])
+                self.assertIsNone(schedule.next_at)
 
     def test_calendar_catchup_and_manual_refresh(self):
         now = datetime(2026, 1, 2, 5, tzinfo=update_schedules.SHANGHAI)

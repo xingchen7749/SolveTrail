@@ -64,9 +64,23 @@ def analytics_page(request):
 def automatic_updates(request):
     bound = None
     kind = request.POST.get("kind")
+    action = request.POST.get("action", "")
+    rows = []
     if request.method == "POST":
-        if kind not in UpdateSchedule.Kind.values or request.POST.get("action") not in ("save", "run"):
+        if kind not in UpdateSchedule.Kind.values:
             return HttpResponseBadRequest("无效的更新操作。")
+        rows = [part.strip() for value in request.POST.getlist("times")
+                for part in value.replace("，", ",").split(",")]
+        if action == "add":
+            rows.append("")
+        elif action.startswith("remove:"):
+            index = action.removeprefix("remove:")
+            if not re.fullmatch(r"[0-9]{1,5}", index) or int(index) >= len(rows):
+                return HttpResponseBadRequest("无效的时间行。")
+            rows.pop(int(index))
+        elif action not in ("save", "run"):
+            return HttpResponseBadRequest("无效的更新操作。")
+    if action in ("save", "run"):
         with transaction.atomic():
             schedule = UpdateSchedule.objects.select_for_update().get(pk=kind)
             now = timezone.now()
@@ -74,7 +88,9 @@ def automatic_updates(request):
                 update_schedules.dispatch(schedule, now)
                 detail = "立即更新：" + schedule.result
             else:
-                bound = UpdateScheduleForm(request.POST, auto_id=f"id_{kind}_%s")
+                data = request.POST.copy()
+                data["times"] = ",".join(rows)
+                bound = UpdateScheduleForm(data, auto_id=f"id_{kind}_%s")
                 if bound.is_valid():
                     enabled, times = bound.cleaned_data["enabled"], bound.cleaned_data["times"]
                     if (enabled, times) != (schedule.enabled, schedule.times):
@@ -89,13 +105,14 @@ def automatic_updates(request):
     groups = []
     for schedule in UpdateSchedule.objects.order_by("kind"):
         form = bound if bound is not None and schedule.pk == kind else UpdateScheduleForm(
-            initial={"enabled": schedule.enabled, "times": ", ".join(schedule.times)}, auto_id=f"id_{schedule.pk}_%s")
+            initial={"enabled": ("enabled" in request.POST) if schedule.pk == kind else schedule.enabled},
+            auto_id=f"id_{schedule.pk}_%s")
         next_at = schedule.next_at
         now = timezone.now()
         pending = schedule.enabled and (next_at is None or next_at <= now)
         if pending:
             next_at = update_schedules.slots(schedule.times, now)[1]
-        groups.append((schedule, form, next_at, pending))
+        groups.append((schedule, form, next_at, pending, rows if schedule.pk == kind else schedule.times))
     sources = {row.platform: row for row in ContestCenterSource.objects.filter(kind="calendar")}
     return render(request, "training/admin_console.html", {
         "section": "automatic", "groups": groups,

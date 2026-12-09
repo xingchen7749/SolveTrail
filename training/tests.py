@@ -352,6 +352,15 @@ class AdminConsoleTests(TestCase):
             with patch("training.site_updates.directory", return_value=host.control):
                 url = reverse("site-updates")
                 self.assertContains(self.client.get(url), "未记录")
+                self.assertContains(self.client.get(url), "尚未检测", count=2)
+                routes = [{"name": "GitHub Git 直连", "ok": True, "seconds": 0.8},
+                          {"name": "GitHub API 直连", "ok": False}]
+                host.publish(routes=routes)
+                offline = self.client.get(url)
+                self.assertContains(offline, "宿主机未连接")
+                self.assertContains(offline, "GitHub Git 直连：可用 · 0.8 秒")
+                self.assertContains(offline, "GitHub API 直连：暂不可用")
+                self.assertEqual(self.client.get(reverse("site-update-status")).json()["routes"], routes)
                 for index in range(20):
                     host.record_version(f"{index:040x}")
                 page = self.client.get(url)

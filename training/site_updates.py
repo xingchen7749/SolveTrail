@@ -22,7 +22,7 @@ def valid_schedule(mode, hour):
 
 def summary():
     root = directory()
-    data = {"connected": False, "schedule": DEFAULT}
+    data = {"connected": False, "schedule": DEFAULT, "routes": []}
     if root:
         try:
             data.update(json.loads((root / "status.json").read_text(encoding="utf-8")))

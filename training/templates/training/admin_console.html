@@ -12,9 +12,11 @@
   <a href="{% url 'automatic-updates' %}"{% if section == 'automatic' %} aria-current="page"{% endif %}>自动更新</a>
   <a href="{% url 'site-updates' %}"{% if section == 'updates' %} aria-current="page"{% endif %}>网站升级</a>
 </nav>
+{% if section == 'automatic' %}
+{% include 'training/automatic_updates.html' %}
+{% else %}
 <section class="panel workbench-panel">
   {% if section == 'updates' %}{% include 'training/update_panel.html' %}
-  {% elif section == 'automatic' %}{% include 'training/automatic_updates.html' %}
   {% elif section == 'analytics' %}{% include 'training/analytics_panel.html' %}
   {% elif section == 'activity' %}
   <header><h2>我的最近管理操作</h2><small>最近 10 条</small></header>
@@ -37,6 +39,7 @@
   <a class="button primary" data-console-open="站内账号管理" href="{% url 'admin-users' %}">管理全部账号</a>
   {% endif %}
 </section>
+{% endif %}
 {% if section == 'users' %}
 <section class="panel section-gap">
   <h2>关联成员</h2>

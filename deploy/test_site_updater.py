@@ -1,5 +1,6 @@
 import base64
 from datetime import datetime, timedelta
+from io import BytesIO
 import os
 from pathlib import Path
 import secrets
@@ -60,6 +61,37 @@ class ScheduleTests(unittest.TestCase):
                 {"revision": "old", "installed_at": None},
             ])
 
+    def test_check_records_independent_routes_before_upgrade_validation(self):
+        revision = "a" * 40
+        for git_ok, api, ancestor in (
+            (True, revision, True), (True, "invalid", True), (True, None, True),
+            (False, revision, True), (False, None, True), (True, revision, False),
+        ):
+            with self.subTest(git=git_ok, api=api, ancestor=ancestor), tempfile.TemporaryDirectory() as tmp:
+                host = updater.Host(Path(tmp))
+                host.control.mkdir()
+                host.state = {"current": "b" * 40, "latest": "c" * 40}
+                response = BytesIO(updater.json.dumps({"sha": api}).encode())
+                response.status = 200
+                with patch.object(host, "fetch", return_value=revision,
+                                  side_effect=None if git_ok else updater.Stopped()), patch.object(
+                        updater, "urlopen", return_value=response, side_effect=None if api else TimeoutError()
+                ) as request, patch.object(host, "git", side_effect=None if ancestor else updater.Stopped()):
+                    if git_ok and ancestor:
+                        self.assertEqual(host.check(), revision)
+                    else:
+                        with self.assertRaises(updater.Stopped):
+                            host.check()
+                self.assertEqual(request.call_args.kwargs["timeout"], 25)
+                state = updater.read(host.status)
+                self.assertEqual(state["latest"], revision if git_ok and ancestor else "")
+                self.assertTrue(state["checked"])
+                for route, ok in zip(state["routes"], (git_ok, api == revision), strict=True):
+                    self.assertEqual(route["ok"], ok)
+                    self.assertEqual("seconds" in route, ok)
+                    if ok:
+                        self.assertGreaterEqual(route["seconds"], 0)
+
     def test_schedule_validation(self):
         for mode, hour in (("auto", "24:00"), ("notify", "12:60"), ("exec", "04:00")):
             with self.assertRaises(updater.Stopped):
@@ -98,7 +130,7 @@ class DeploymentTests(unittest.TestCase):
             home.mkdir()
             host = updater.Host(home)
             images = []
-            with patch.object(updater, "REPOSITORY", str(project)):
+            with patch.object(updater, "REPOSITORY", str(project)), patch.object(host, "api_revision", return_value=git("rev-parse", "HEAD")):
                 try:
                     subprocess.run(["docker", "compose", "up", "-d", "db"], cwd=project, check=True)
                     host.install(project)

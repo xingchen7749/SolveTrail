@@ -177,3 +177,66 @@
     }
   });
 })();
+
+(() => {
+  const panel = document.getElementById("update-status-panel");
+  if (!panel) return;
+  const field = name => panel.querySelector(`[data-${name}]`);
+  function render(state) {
+    field("connection").textContent = state.connected ? "宿主机已连接" : "宿主机未连接";
+    field("current").textContent = state.current || "尚未建立基线";
+    field("latest").textContent = state.latest || "尚未检查";
+    field("checked").textContent = state.checked || "尚未检查";
+    field("message").textContent = state.message || "请在部署主机上安装并启动升级程序。";
+    field("result-label").hidden = field("result").hidden = !state.last_result;
+    field("result").textContent = state.last_result || "";
+    field("recovery").hidden = !state.recovery;
+    field("controls").hidden = !state.connected;
+    const apply = field("apply");
+    apply.hidden = !state.latest || state.latest === state.current || state.recovery;
+    apply.elements.revision.value = state.latest || "";
+    const routes = state.routes?.length ? state.routes : [{name: "GitHub Git 直连"}, {name: "GitHub API 直连"}];
+    field("routes").replaceChildren(...routes.map(route => {
+      const item = document.createElement("li");
+      let status = "尚未检测";
+      if (route.ok === true) status = `可用 · ${route.seconds} 秒`;
+      if (route.ok === false) status = "暂不可用";
+      item.textContent = `${route.name}：${status}`;
+      return item;
+    }));
+  }
+
+  async function refresh() {
+    try {
+      const response = await fetch(panel.dataset.statusUrl, {cache: "no-store"});
+      if (response.ok) render(await response.json());
+    } catch {
+      // Keep the last snapshot during a restart.
+    } finally {
+      window.setTimeout(refresh, 5000);
+    }
+  }
+  window.setTimeout(refresh, 5000);
+})();
+
+document.querySelectorAll(".schedule-times").forEach(editor => {
+  const rows = editor.querySelector("[data-time-rows]");
+  const add = editor.querySelector('[value="add"]');
+  editor.addEventListener("click", event => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    event.preventDefault();
+    if (button === add) {
+      rows.append(editor.querySelector("template").content.cloneNode(true));
+      rows.lastElementChild.querySelector("input").focus();
+    } else {
+      const row = button.closest(".schedule-time-row");
+      const neighbor = row.nextElementSibling || row.previousElementSibling;
+      row.remove();
+      (neighbor?.querySelector("input") || add).focus();
+    }
+    [...rows.children].forEach((row, index) => {
+      row.querySelector("button").value = `remove:${index}`;
+    });
+  });
+});

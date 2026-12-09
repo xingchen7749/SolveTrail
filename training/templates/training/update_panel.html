@@ -1,23 +1,30 @@
-<header><h2>网站升级</h2><small>{% if update.connected %}宿主机已连接{% else %}宿主机未连接{% endif %}</small></header>
+{% load static %}
+<div id="update-status-panel" data-status-url="{% url 'site-update-status' %}">
+<header><h2>网站升级</h2><small data-connection>{% if update.connected %}宿主机已连接{% else %}宿主机未连接{% endif %}</small></header>
 <dl class="update-details">
-  <dt>当前版本</dt><dd><code>{{ update.current|default:"尚未建立基线" }}</code></dd>
-  <dt>远端版本</dt><dd><code>{{ update.latest|default:"尚未检查" }}</code></dd>
-  <dt>最近检查（北京时间）</dt><dd>{{ update.checked|default:"尚未检查" }}</dd>
-  <dt>升级状态</dt><dd>{{ update.message|default:"请在部署主机上安装并启动升级程序。" }}</dd>
-  {% if update.last_result %}<dt>上次升级结果</dt><dd>{{ update.last_result }}</dd>{% endif %}
+  <dt>当前版本</dt><dd><code data-current>{{ update.current|default:"尚未建立基线" }}</code></dd>
+  <dt>远端版本</dt><dd><code data-latest>{{ update.latest|default:"尚未检查" }}</code></dd>
+  <dt>最近检查（北京时间）</dt><dd data-checked>{{ update.checked|default:"尚未检查" }}</dd>
+  <dt>GitHub 线路</dt><dd><ul data-routes>
+    {% for route in update.routes %}<li>{{ route.name }}：{% if route.ok %}可用 · {{ route.seconds }} 秒{% else %}暂不可用{% endif %}</li>
+    {% empty %}<li>GitHub Git 直连：尚未检测</li><li>GitHub API 直连：尚未检测</li>{% endfor %}
+  </ul></dd>
+  <dt>升级状态</dt><dd data-message>{{ update.message|default:"请在部署主机上安装并启动升级程序。" }}</dd>
+  <dt data-result-label {% if not update.last_result %}hidden{% endif %}>上次升级结果</dt><dd data-result {% if not update.last_result %}hidden{% endif %}>{{ update.last_result }}</dd>
 </dl>
-{% if update.recovery %}<p role="alert">升级已暂停。请在宿主机按恢复文档核对数据库、镜像和运行状态。</p>{% endif %}
-{% if update.connected %}
+<p data-recovery {% if not update.recovery %}hidden{% endif %} role="alert">升级已暂停。请在宿主机按恢复文档核对数据库、镜像和运行状态。</p>
+<div data-controls {% if not update.connected %}hidden{% endif %}>
 <div class="update-actions">
 <form method="post" action="{% url 'site-update-check' %}">{% csrf_token %}<button>立即检查</button></form>
-{% if update.latest and update.latest != update.current and not update.recovery %}
-<form method="post" action="{% url 'site-update-apply' %}">{% csrf_token %}
-<input type="hidden" name="revision" value="{{ update.latest }}"><button>升级到此版本</button></form>{% endif %}
+<form data-apply {% if not update.latest or update.latest == update.current or update.recovery %}hidden{% endif %} method="post" action="{% url 'site-update-apply' %}">{% csrf_token %}
+<input type="hidden" name="revision" value="{{ update.latest }}"><button>升级到此版本</button></form>
 </div>
 <form class="filters" method="post" action="{% url 'site-update-settings' %}">{% csrf_token %}
 <label>发现新版本时<select name="mode"><option value="auto"{% if update.schedule.mode == 'auto' %} selected{% endif %}>自动升级</option><option value="notify"{% if update.schedule.mode == 'notify' %} selected{% endif %}>仅提醒</option><option value="off"{% if update.schedule.mode == 'off' %} selected{% endif %}>关闭定时检查</option></select></label>
 <label>每日检查时间（北京时间）<input type="time" name="time" required value="{{ update.schedule.time }}"></label><button>保存设置</button></form>
-{% endif %}
+</div>
+</div>
+<script src="{% static 'training/admin_console.js' %}" defer></script>
 <h3 id="update-history">本站升级记录</h3>
 {% if history %}
 <div class="table-wrap"><table aria-labelledby="update-history">
