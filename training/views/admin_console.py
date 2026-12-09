@@ -19,9 +19,11 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods
 
-from .. import analytics, site_updates
-from ..forms import ConsoleUserForm, RegisterForm
-from ..models import AdminMemberLink, CatalogJob, Contest, ContestParticipation, PlatformAccount, Record, SyncJob
+from django.utils import timezone
+
+from .. import analytics, calendar_sources, site_updates, update_schedules
+from ..forms import ConsoleUserForm, RegisterForm, UpdateScheduleForm
+from ..models import UpdateSchedule, ContestCenterSource, AdminMemberLink, CatalogJob, Contest, ContestParticipation, PlatformAccount, Record, SyncJob
 from .accounts import has_running_jobs
 from .common import is_valid_site_pk, paginate
 
@@ -54,6 +56,50 @@ def analytics_page(request):
     users = get_user_model().objects.select_related("activity_summary").order_by("pk")
     return render(request, "training/admin_console.html", {
         "section": "analytics", "page_obj": paginate(request, users), **analytics.report(),
+    })
+
+
+@administrator_only
+@require_http_methods(["GET", "POST"])
+def automatic_updates(request):
+    bound = None
+    kind = request.POST.get("kind")
+    if request.method == "POST":
+        if kind not in UpdateSchedule.Kind.values or request.POST.get("action") not in ("save", "run"):
+            return HttpResponseBadRequest("无效的更新操作。")
+        with transaction.atomic():
+            schedule = UpdateSchedule.objects.select_for_update().get(pk=kind)
+            now = timezone.now()
+            if request.POST["action"] == "run":
+                update_schedules.dispatch(schedule, now)
+                detail = "立即更新：" + schedule.result
+            else:
+                bound = UpdateScheduleForm(request.POST, auto_id=f"id_{kind}_%s")
+                if bound.is_valid():
+                    enabled, times = bound.cleaned_data["enabled"], bound.cleaned_data["times"]
+                    if (enabled, times) != (schedule.enabled, schedule.times):
+                        schedule.enabled, schedule.times = enabled, times
+                        schedule.next_at = update_schedules.slots(times, now)[1] if enabled else None
+                        schedule.save()
+                    detail = "定时更新：" + (", ".join(times) if enabled else "已暂停")
+            if bound is None or bound.is_valid():
+                log_action(request, schedule, CHANGE, detail)
+                messages.success(request, f"{schedule} · {detail}")
+                return redirect("automatic-updates")
+    groups = []
+    for schedule in UpdateSchedule.objects.order_by("kind"):
+        form = bound if bound is not None and schedule.pk == kind else UpdateScheduleForm(
+            initial={"enabled": schedule.enabled, "times": ", ".join(schedule.times)}, auto_id=f"id_{schedule.pk}_%s")
+        next_at = schedule.next_at
+        now = timezone.now()
+        pending = schedule.enabled and (next_at is None or next_at <= now)
+        if pending:
+            next_at = update_schedules.slots(schedule.times, now)[1]
+        groups.append((schedule, form, next_at, pending))
+    sources = {row.platform: row for row in ContestCenterSource.objects.filter(kind="calendar")}
+    return render(request, "training/admin_console.html", {
+        "section": "automatic", "groups": groups,
+        "calendar_sources": [(platform.label, sources.get(platform)) for platform in calendar_sources.PLATFORMS],
     })
 
 

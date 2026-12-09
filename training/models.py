@@ -301,3 +301,20 @@ class FeatureDay(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=("user", "day", "feature"), name="feature_user_day")]
+
+
+class UpdateSchedule(models.Model):
+    class Kind(models.TextChoices):
+        ACCOUNTS = "accounts", "全站平台账号"
+        CALENDAR = "calendar", "赛事日程"
+
+    kind = models.CharField(max_length=12, choices=Kind.choices, primary_key=True)
+    enabled = models.BooleanField(default=False)
+    times = models.JSONField(default=list)
+    next_at = models.DateTimeField(null=True)
+    dispatched_at = models.DateTimeField(null=True)
+    trigger = models.CharField(max_length=10, blank=True)
+    result = models.CharField(max_length=200, blank=True)
+
+    def __str__(self):
+        return self.get_kind_display()

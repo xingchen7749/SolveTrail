@@ -14,6 +14,7 @@ urlpatterns = [
     path("settings/profile/avatar/", profile.avatar, name="profile-avatar"),
     path("settings/appearance/", appearance, name="appearance"),
     path("site-health/", admin_console.site_health, name="site-health"),
+    path("admin-console/automatic-updates/", admin_console.automatic_updates, name="automatic-updates"),
     path("admin-console/site-updates/", admin_console.site_updates_page, name="site-updates"),
     path("admin-console/site-updates/status/", admin_console.site_update_status, name="site-update-status"),
     path("admin-console/site-updates/check/", admin_console.site_update_request, {"action": "check"}, name="site-update-check"),

@@ -10,7 +10,7 @@ from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_POST
 
 from ..analytics import record_activity, render_training_page
-from ..archive import get_account
+from ..archive import get_account, lock_owner
 from ..credentials import (
     SESSION_FIELDS, credential_fields, encrypt_account_fields, session_cipher,
 )
@@ -19,7 +19,7 @@ from ..models import CatalogJob, Platform, PlatformAccount, Record, SyncJob
 from .common import training_view
 from ..platforms import InputError
 from ..sync import (
-    ACTIVE, RATING_READERS, SOURCE_LABELS, SYNC_PLATFORMS, enqueue, sync_available, uses_leetcode_public_feed,
+    ACTIVE, RATING_READERS, REQUIRED_SESSION_PLATFORMS, SOURCE_LABELS, SYNC_PLATFORMS, enqueue, sync_available, uses_leetcode_public_feed,
     visible_job,
 )
 
@@ -107,15 +107,27 @@ def accounts(request):
     if form.is_valid():
         try:
             with transaction.atomic():
+                lock_owner(request.user)
                 account, created = get_account(request.user, form.cleaned_data["platform"], form.cleaned_data["handle"])
                 if created:
                     credentials = encrypt_account_fields(account, request.POST, allow_blank=True)
                     if credentials:
-                        PlatformAccount.objects.filter(pk=account.pk).update(**credentials)
+                        for field, value in credentials.items():
+                            setattr(account, field, value)
+                        account.save(update_fields=list(credentials))
+                    if sync_available(account):
+                        enqueue(account, full=True)
+                        detail = ("已排队同步最近最多 20 条公开 AC。" if uses_leetcode_public_feed(account)
+                                  else "已排队完整重扫。")
+                    else:
+                        detail = "保存登录会话后将自动完整重扫。"
+                    message = "平台账号已添加。" + detail
+                else:
+                    message = "该平台账号已存在。如需更新凭据，请点击「修改」。"
         except InputError as error:
             form.add_error(None, str(error))
         else:
-            messages.success(request, "平台账号已添加。" if created else "该平台账号已存在。如需更新凭据，请点击「修改」。")
+            messages.success(request, message)
             return redirect("accounts")
     groups = {}
     for platform in Platform:
@@ -228,6 +240,7 @@ def start_all_sync(request):
 @require_POST
 @transaction.atomic
 def account_session(request, pk):
+    lock_owner(request.user)
     account = get_object_or_404(
         PlatformAccount.objects.select_for_update(),
         owner=request.user, platform__in=(*SESSION_FIELDS, Platform.CODEFORCES), pk=pk,
@@ -246,11 +259,16 @@ def account_session(request, pk):
         encrypted = ""
     else:
         return HttpResponse(status=400)
+    first_session = account.platform in REQUIRED_SESSION_PLATFORMS and not account.encrypted_session and action == "save"
     if getattr(account, storage) != encrypted:
         setattr(account, storage, encrypted)
         account.sync_watermarks.pop(account.platform, None)
         account.save(update_fields=[storage, "sync_watermarks"])
-    messages.success(request, f'{description}已{"保存" if action == "save" else "清除"}。')
+    detail = ""
+    if first_session and not account.jobs.exists():
+        enqueue(account, full=True)
+        detail = "已排队完整重扫。"
+    messages.success(request, f'{description}已{"保存" if action == "save" else "清除"}。{detail}')
     return redirect(reverse("accounts") + f"?manage={pk}")
 
 

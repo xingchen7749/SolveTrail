@@ -254,6 +254,40 @@ class PlatformSyncTests(TestCase):
         self.assertContains(page, "已保存登录会话")
         self.assertNotContains(page, "fixture-cookie")
 
+    def test_binding_queues_only_new_account_and_worker_archives(self):
+        other, _ = get_account(self.owner, Platform.ATCODER, "bob")
+        data = {"platform": "atcoder", "handle": "alice"}
+        url = reverse("accounts")
+        self.assertContains(self.client.post(url, data, follow=True), "已排队完整重扫")
+        self.client.post(url, data)
+        account = PlatformAccount.objects.get(owner=self.owner, handle="alice")
+        job = account.jobs.get()
+        self.assertTrue(job.full)
+        self.assertFalse(other.jobs.exists())
+        client = Mock()
+        client.request.return_value = [atcoder_row(41)]
+        run_job(claim_next(), client)
+        job.refresh_from_db()
+        self.assertEqual(job.status, SyncJob.Status.SUCCESS)
+        self.assertEqual(Record.objects.get(account=account).verdict, "AC")
+        self.assertContains(self.client.get(url), "已完成")
+        self.client.post(url, data)
+        self.assertEqual(account.jobs.count(), 1)
+
+    def test_binding_session_modes(self):
+        url = reverse("accounts")
+        for platform, fields, full in [
+            ("leetcode", {}, False),
+            ("leetcode", {"LEETCODE_SESSION": "fixture", "csrftoken": "fixture"}, True),
+            ("qoj", {"__Host-UOJSESSID": "fixture"}, True),
+        ]:
+            with self.subTest(platform=platform, full=full):
+                handle = "alice" if full else "bob"
+                page = self.client.post(url, {"platform": platform, "handle": handle, **fields}, follow=True)
+                account = PlatformAccount.objects.get(owner=self.owner, platform=platform, handle=handle)
+                self.assertEqual(account.jobs.get().full, full)
+                self.assertContains(page, "已排队完整重扫" if full else "已排队同步最近最多 20 条公开 AC")
+
     def test_delete_account_removes_its_history_and_recounts_shared_ac(self):
         other = get_user_model().objects.create_user(username="other-owner")
         now = timezone.now()
@@ -349,7 +383,9 @@ class PlatformSyncTests(TestCase):
         self.assertFalse(PlatformAccount.objects.get().encrypted_session)
 
     def test_qoj_session_full_score_and_resume(self):
-        account, _ = get_account(self.owner, Platform.QOJ, "alice")
+        page = self.client.post(reverse("accounts"), {"platform": "qoj", "handle": "alice"}, follow=True)
+        self.assertContains(page, "保存登录会话后将自动完整重扫")
+        account = PlatformAccount.objects.get(owner=self.owner, platform=Platform.QOJ)
         status_url = reverse("sync-status", args=[account.pk])
         self.assertFalse(self.client.get(status_url).json()["available"])
         self.assertContains(self.client.get(reverse("accounts")), 'name="__Host-UOJSESSID"')
@@ -361,6 +397,11 @@ class PlatformSyncTests(TestCase):
             "action": "save", "__Host-UOJSESSID": value,
         })
         account.refresh_from_db()
+        self.assertTrue(account.jobs.get().full)
+        self.client.post(reverse("account-session", args=[account.pk]), {
+            "action": "save", "__Host-UOJSESSID": value,
+        })
+        self.assertEqual(account.jobs.count(), 1)
         self.assertNotIn(value, account.encrypted_session)
         self.assertTrue(self.client.get(status_url).json()["available"])
         self.assertNotContains(self.client.get(reverse("accounts")), value)
@@ -864,6 +905,26 @@ class PlatformSyncTests(TestCase):
 
 
 class AccountDeletionConcurrencyTests(TransactionTestCase):
+    @override_settings(SOLVETRAIL_CREDENTIAL_KEY=KEY)
+    def test_session_save_and_manual_sync_share_job(self):
+        owner = get_user_model().objects.create_user(username="test-owner")
+        account, _ = get_account(owner, "qoj", "alice")
+        self.client.force_login(owner)
+        second = Client()
+        second.force_login(owner)
+
+        def submit(client, route, data):
+            try:
+                return client.post(reverse(route, args=[account.pk]), data).status_code
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            save = pool.submit(submit, self.client, "account-session", {"action": "save", "__Host-UOJSESSID": "fixture"})
+            sync = pool.submit(submit, second, "start-sync", {})
+            self.assertEqual((save.result(timeout=10), sync.result(timeout=10)), (302, 302))
+        self.assertTrue(account.jobs.get().full)
+
     def test_worker_skips_account_jobs_during_deletion(self):
         owner = get_user_model().objects.create_user(username="test-owner")
         account, _ = get_account(owner, "qoj", "alice")

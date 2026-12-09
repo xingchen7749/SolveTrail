@@ -6,12 +6,12 @@ from django.db import transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 
-from . import calendar_sources, catalog, contest_progress, tracker_sources
+from . import update_schedules, calendar_sources, catalog, contest_progress, tracker_sources
 from .archive import build_entry, lock_nowcoder_catalog, remember_nowcoder_alias
 from .contest_sources import contest_key, contest_questions, contest_url
 from .credentials import load_session, numeric_uid
 from .models import (CatalogJob, Contest, ContestCenterSource, ContestParticipation, ContestProblem, Platform,
-                     PlatformAccount, Problem, ProblemMetadata, SyncJob)
+                     PlatformAccount, Problem, ProblemMetadata, SyncJob, UpdateSchedule)
 from .platforms import InputError, resolve_problem
 from .sync_adapters.common import SyncError, timestamp
 from .sync_adapters.transport import LuoguRosterRestricted, QojContestLoginRequired
@@ -25,7 +25,7 @@ BACKOFF = (timedelta(minutes=5), timedelta(minutes=10))
 
 
 @transaction.atomic
-def queue_source(kind, platform, now=None, *, slot=None):
+def queue_source(kind, platform, now=None, *, slot=None, force=False):
     platforms = calendar_sources.PLATFORMS if kind == CALENDAR else tracker_sources.KINDS.values()
     if kind not in (CALENDAR, TRACKER) or platform not in platforms:
         raise InputError("不支持此赛事来源。")
@@ -37,7 +37,7 @@ def queue_source(kind, platform, now=None, *, slot=None):
         source.scheduled_at = slot
         source.save(update_fields=["scheduled_at"])
     cooldown = timedelta(seconds=60 if source.error else 900)
-    if slot is None and source.attempted_at and now - source.attempted_at < cooldown:
+    if not force and slot is None and source.attempted_at and now - source.attempted_at < cooldown:
         return False
     state = None
     if kind == TRACKER and platform in tracker_sources.ARCHIVE_PLATFORMS:
@@ -93,11 +93,12 @@ def schedule_due(now=None):
         slot = datetime.combine(today - timedelta(days=1), time(18), SHANGHAI)
     else:
         slot = datetime.combine(today, time(18 if local.hour >= 18 else 6), SHANGHAI)
-    for kind, platforms in ((CALENDAR, calendar_sources.PLATFORMS), (TRACKER, tracker_sources.KINDS.values())):
-        pending = set(ContestCenterSource.objects.filter(kind=kind, scheduled_at__gte=slot)
-                      .values_list("platform", flat=True))
-        for platform in set(platforms) - pending:
-            queue_source(kind, platform, now, slot=slot)
+    for kind in UpdateSchedule.Kind.values:
+        update_schedules.dispatch_due(kind, now)
+    pending = set(ContestCenterSource.objects.filter(kind=TRACKER, scheduled_at__gte=slot)
+                  .values_list("platform", flat=True))
+    for platform in set(tracker_sources.KINDS.values()) - pending:
+        queue_source(TRACKER, platform, now, slot=slot)
     if local.hour >= 4:
         # Limit queued automatic work, while reserving the worker for interactive work between slices.
         CatalogJob.objects.filter(kind=PROGRESS, status=STATUS.QUEUED, scheduled_for__lt=today).update(

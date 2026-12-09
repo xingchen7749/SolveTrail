@@ -9,10 +9,12 @@
   <a href="{% url 'admin-console' %}?section=users"{% if section == 'users' %} aria-current="page"{% endif %}><span aria-hidden="true">♙</span>站内账号</a>
   <a href="{% url 'admin-console' %}?section=activity"{% if section == 'activity' %} aria-current="page"{% endif %}><span aria-hidden="true">≡</span>操作记录</a>
   <a href="{% url 'admin-analytics' %}"{% if section == 'analytics' %} aria-current="page"{% endif %}>访问统计</a>
+  <a href="{% url 'automatic-updates' %}"{% if section == 'automatic' %} aria-current="page"{% endif %}>自动更新</a>
   <a href="{% url 'site-updates' %}"{% if section == 'updates' %} aria-current="page"{% endif %}>网站升级</a>
 </nav>
 <section class="panel workbench-panel">
   {% if section == 'updates' %}{% include 'training/update_panel.html' %}
+  {% elif section == 'automatic' %}{% include 'training/automatic_updates.html' %}
   {% elif section == 'analytics' %}{% include 'training/analytics_panel.html' %}
   {% elif section == 'activity' %}
   <header><h2>我的最近管理操作</h2><small>最近 10 条</small></header>

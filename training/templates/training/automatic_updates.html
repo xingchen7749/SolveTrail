@@ -1,0 +1,25 @@
+{% for schedule, form, next_at, pending in groups %}
+<section class="section-gap">
+  <h2>{{ schedule }}</h2>
+  <form method="post">{% csrf_token %}
+    <input type="hidden" name="kind" value="{{ schedule.pk }}">
+    {{ form.as_p }}
+    <button name="action" value="save">保存设置</button>
+  </form>
+  <p>下次定时派发（北京时间） · {{ next_at|date:"Y-m-d H:i"|default:"已暂停" }}{% if pending %} · 当前到期时段等待 Worker 派发{% endif %}</p>
+  <form method="post">{% csrf_token %}
+    <input type="hidden" name="kind" value="{{ schedule.pk }}">
+    <button name="action" value="run">立即更新{{ schedule }}</button>
+  </form>
+  <p>最近派发 · {% if schedule.dispatched_at %}{{ schedule.dispatched_at|date:"Y-m-d H:i" }} · {{ schedule.trigger }} · {{ schedule.result }}{% else %}暂无记录{% endif %}</p>
+</section>
+{% endfor %}
+<h3>赛事日程更新结果</h3>
+<div class="table-wrap"><table>
+  <thead><tr><th>来源</th><th>最近尝试</th><th>最近成功</th><th>错误信息</th></tr></thead>
+  <tbody>{% for name, source in calendar_sources %}
+    <tr><td>{{ name }}</td><td>{{ source.attempted_at|date:"Y-m-d H:i"|default:"—" }}</td>
+      <td>{{ source.updated_at|date:"Y-m-d H:i"|default:"—" }}</td><td>{{ source.error|default:"—" }}</td></tr>
+  {% endfor %}</tbody>
+</table></div>
+<p>平台账号的实际同步进度和结果可在对应账号卡片查看。</p>
