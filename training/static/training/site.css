@@ -279,8 +279,8 @@ input, select { width: 100%; font: inherit; color: var(--ink); min-height: 40px;
 .record-toolbar .record-keyword { flex: 1 1 17rem; }
 .record-toolbar select, .record-toolbar input { width: 100%; min-width: 0; height: 40px; font-size: 1rem; font-weight: 400; }
 .record-toolbar select { text-overflow: ellipsis; }
-.record-day h3 { display: flex; align-items: baseline; gap: .75rem; margin: 1.25rem 0 .2rem; padding-bottom: .5rem; border-bottom: 1px solid var(--line); font-size: 1rem; }
-.record-day h3 small { font-weight: 400; }
+.record-day h2 { display: flex; align-items: baseline; gap: .75rem; margin: 0 0 .2rem; padding-bottom: .5rem; border-bottom: 1px solid var(--line); font-size: 1rem; }
+.record-day h2 small { font-weight: 400; }
 .submission-scroll { container: submission-scroll / inline-size; }
 .submission-table { min-width: 48rem; table-layout: fixed; overflow-wrap: anywhere; }
 .submission-detail { container-name: submission-detail; }

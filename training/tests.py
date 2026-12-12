@@ -983,6 +983,7 @@ class TrainingTests(TestCase):
         first = self.client.get(url, {"platform": "qoj"})
         self.assertEqual(list(first.context["page_obj"]), [date(2028, 3, n) for n in range(8, 1, -1)])
         self.assertEqual([r.verdict for r in first.context["entries"]][-2:], ["WA", "AC"])
+        self.assertContains(first, '<section class="panel record-day">', count=7)
         self.assertContains(first, "2 条", count=1)
         self.assertContains(first, "platform=qoj&amp;page=2")
         self.assertNotContains(first, "日期未知")
@@ -991,6 +992,7 @@ class TrainingTests(TestCase):
 
         second = self.client.get(url, {"platform": "qoj", "page": 2})
         self.assertEqual(list(second.context["page_obj"]), [date(2028, 3, 1), None])
+        self.assertContains(second, '<section class="panel record-day">', count=2)
         self.assertContains(second, "日期未知")
         self.assertContains(self.client.get(url, {"platform": "qoj", "verdict": "RE"}), "暂无符合条件的记录")
 
@@ -1007,17 +1009,19 @@ class TrainingTests(TestCase):
         for term, count in [("PAIR", 9), ("p1001", 9), ("洛谷", 9), ("LuOgU", 9), ("practice", 8)]:
             with self.subTest(term=term):
                 response = self.client.get(url, {"q": term, "page": 2})
-                self.assertContains(response, f"共 {count} 条")
+                self.assertEqual(len(response.context["entries"]), count - 7)
                 self.assertContains(response, "2028年3月1日")
                 self.assertNotContains(response, "Secret Pair")
                 self.assertNotContains(response, "23602")
         filtered = self.client.get(url, {"q": "sum", "platform": "luogu", "account": "unassigned", "verdict": "WA"})
-        self.assertContains(filtered, "共 1 条")
+        self.assertContains(filtered, "<small>1 条</small>")
         self.assertContains(filtered, "日期未知")
         self.assertNotContains(filtered, "更多筛选")
         self.assertContains(filtered, '<option value="unassigned" selected>未关联</option>', html=True)
         self.assertContains(self.client.get(url, {"q": "private"}), "暂无符合条件的记录。")
-        self.assertContains(self.client.get(url), "共 10 条")
+        page = self.client.get(url)
+        self.assertNotContains(page, "历史提交记录")
+        self.assertNotContains(page, "共 10 条")
         other_account = PlatformAccount.objects.get(owner=self.other)
         self.assertEqual(self.client.get(url, {"q": "pair", "account": other_account.pk}).status_code, 404)
 

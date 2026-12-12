@@ -49,7 +49,7 @@ SolveTrail 是独立开发的个人算法训练网站，帮助使用者同步多
 - **站内用户管理**。`training.views.admin_console` 提供控制台和用户管理页面。所有请求校验唯一管理员身份，写操作与管理日志在同一事务中提交。训练视图使用 `training.views.common.training_view` 解析资料归属。默认读取登录用户，存在管理员关联时只读查看该成员；管理权限和日志始终按登录身份校验。
 
 - **平台同步**。从 `training.views.accounts.start_sync` 发起任务，由 `sync_worker` 调用 `training.sync`，再通过 `training.sync_adapters` 中对应的平台适配器读取提交，逐页交给 `training.archive` 归档。
-- **过题记录**。独立入口 `training.views.records.records` 在本人全部提交中搜索题名、题号、平台和账号，可组合平台、账号及判题结果筛选。历史提交列表显示匹配总数和每日条数，按北京时间分日逐条展示，分页保留完整日期，缺少提交时间的记录单独列在最后。
+- **过题记录**。独立入口 `training.views.records.records` 在本人全部提交中搜索题名、题号、平台和账号，可组合平台、账号及判题结果筛选。历史提交列表按北京时间每天展示一张独立卡片，列出当天的提交条数和明细，分页保留完整日期，缺少提交时间的记录单独列在最后。
 - **题目详情**。`training.views.records.problem_detail` 通过 `training.views.common.owned_problem` 校验本人归档记录，按统一题目标识展示各账号的提交来源。
 
 - **赛事中心**。`training.views.contest_center` 提供页面和操作入口，`training.contest_center` 负责后台调度、断点、重试和发布。日程、矩阵目录和参赛证据分别由 `calendar_sources`、`tracker_sources` 和 `contest_progress` 读取。比赛题目继续使用已有适配器、目录和题目标识。

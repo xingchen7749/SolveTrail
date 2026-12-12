@@ -270,7 +270,7 @@ def records(request):
     _set_problem_links(page_entries)
     return render_training_page(request, "training/records.html", {
         "page_obj": page, "entries": page_entries, "today": timezone.localdate(timezone=tz),
-        "query": query, "record_total": entries.count(),
+        "query": query,
         "platforms": Platform.choices, "verdicts": VERDICT_LABELS.items(),
         "accounts": PlatformAccount.objects.filter(owner=request.training_owner),
     })

@@ -14,16 +14,15 @@
   <button type="submit">筛选</button>
 </form>
 <div id="record-results">
-  <section class="panel">
-    <header class="panel-title"><h2>历史提交记录</h2><span class="muted nowrap" role="status">共 {{ record_total }} 条</span></header>
+  <div class="stack">
     {% regroup entries by day as groups %}
     {% for group in groups %}
-      <section class="record-day">
-        <h3>{% if group.grouper %}{% if group.grouper == today %}今天 · {% endif %}<time datetime="{{ group.grouper|date:'Y-m-d' }}">{{ group.grouper|date:"Y年n月j日 l" }}</time>{% else %}日期未知{% endif %}<small>{{ group.list|length }} 条</small></h3>
+      <section class="panel record-day">
+        <h2>{% if group.grouper %}{% if group.grouper == today %}今天 · {% endif %}<time datetime="{{ group.grouper|date:'Y-m-d' }}">{{ group.grouper|date:"Y年n月j日 l" }}</time>{% else %}日期未知{% endif %}<small>{{ group.list|length }} 条</small></h2>
         {% include 'training/record_table.html' with entries=group.list %}
       </section>
-    {% empty %}<p class="empty">暂无符合条件的记录。</p>{% endfor %}
-  </section>
+    {% empty %}<div class="panel"><p class="empty">暂无符合条件的记录。</p></div>{% endfor %}
+  </div>
   {% include 'training/pagination.html' %}
 </div>
 {% endblock %}
