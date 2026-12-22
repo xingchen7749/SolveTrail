@@ -1,83 +1,87 @@
 const rail = document.getElementById("site-rail");
 if (rail) {
-  const mobile = matchMedia("(width < 900px)");
-  const toggle = document.getElementById("rail-toggle");
   const open = document.getElementById("menu-open");
-  const close = document.getElementById("menu-close");
+  const first = rail.querySelector("nav a");
   const backdrop = document.querySelector(".rail-backdrop");
-  const bar = document.querySelector(".mobile-bar");
   const main = document.getElementById("main");
-  const preference = "solvetrail.rail.collapsed";
-  let collapsed = true;
-  try { collapsed = localStorage.getItem(preference) !== "false"; } catch {}
   document.documentElement.classList.add("nav-ready");
 
-  function updateRail() {
-    document.body.classList.toggle("rail-compact", collapsed);
-    toggle.setAttribute("aria-expanded", String(!collapsed));
-    toggle.title = collapsed ? "展开导航" : "折叠导航";
-    toggle.setAttribute("aria-label", toggle.title);
-  }
-
   function updateGlass() {
-    document.body.classList.toggle("nav-scrolled", window.scrollY > 8);
+    document.body.classList.toggle("nav-scrolled", window.scrollY > 80);
   }
   window.addEventListener("scroll", updateGlass, { passive: true });
   updateGlass();
 
-  function setDrawer(expanded) {
-    const returnFocus = !backdrop.hidden && !expanded;
-    backdrop.hidden = !expanded;
+  const dockedQuery = matchMedia("(min-width: 900px)");
+  const preference = "solvetrail.rail.collapsed";
+  function readPreference() {
+    try { return localStorage.getItem(preference) !== "true"; } catch { return false; }
+  }
+  function writePreference(openNow) {
+    try { localStorage.setItem(preference, String(!openNow)); } catch {}
+  }
+  let expanded = false;
+
+  function applyMode() {
+    const docked = dockedQuery.matches;
+    backdrop.hidden = !expanded || docked;
     document.body.classList.toggle("drawer-open", expanded);
     open.setAttribute("aria-expanded", String(expanded));
-    main.inert = bar.inert = expanded;
+    open.setAttribute("aria-label", expanded ? "收起导航" : "打开导航");
+    const modal = expanded && !docked;
+    main.inert = modal;
+  }
+
+  function setDrawer(next) {
+    if (next === expanded) return;
+    expanded = next;
+    if (dockedQuery.matches) writePreference(expanded);
+    applyMode();
     if (expanded) {
-      rail.setAttribute("role", "dialog");
-      rail.setAttribute("aria-modal", "true");
-      close.focus();
+      first.focus();
     } else {
-      rail.removeAttribute("role");
-      rail.removeAttribute("aria-modal");
-      if (returnFocus) (mobile.matches ? open : rail.querySelector(".brand")).focus({ preventScroll: true });
+      open.focus({ preventScroll: true });
     }
   }
 
-  toggle.addEventListener("click", () => {
-    collapsed = !collapsed;
-    updateRail();
-    try { localStorage.setItem(preference, String(collapsed)); } catch {}
-  });
-  open.addEventListener("click", () => setDrawer(true));
-  close.addEventListener("click", () => setDrawer(false));
-  backdrop.addEventListener("click", () => setDrawer(false));
-  rail.addEventListener("keydown", event => {
-    if (backdrop.hidden) return;
+  open.addEventListener("click", () => setDrawer(!expanded));
+  document.addEventListener("keydown", event => {
+    if (!expanded) return;
     if (event.key === "Escape") {
       event.preventDefault();
       setDrawer(false);
-    } else if (event.key === "Tab") {
-      const first = rail.querySelector(".brand");
+    } else if (event.key === "Tab" && !dockedQuery.matches) {
       const last = rail.querySelector("button[type=submit]");
-      if (event.shiftKey && document.activeElement === first) {
+      if (event.shiftKey && document.activeElement === open) {
         event.preventDefault();
         last.focus();
       } else if (!event.shiftKey && document.activeElement === last) {
         event.preventDefault();
-        first.focus();
+        open.focus({ preventScroll: true });
       }
     }
   });
-  mobile.addEventListener("change", () => {
-    setDrawer(false);
-    updateRail();
+  dockedQuery.addEventListener("change", () => {
+    if (!expanded) return;
+    applyMode();
+    if (!dockedQuery.matches && !rail.contains(document.activeElement)) first.focus();
   });
+  if (dockedQuery.matches) {
+    expanded = readPreference();
+    applyMode();
+  }
   window.addEventListener("pageshow", () => {
     updateGlass();
-    try { collapsed = localStorage.getItem(preference) !== "false"; } catch {}
-    setDrawer(false);
-    updateRail();
+    if (dockedQuery.matches) {
+      const remembered = readPreference();
+      if (remembered !== expanded) {
+        expanded = remembered;
+        applyMode();
+      }
+    } else {
+      setDrawer(false);
+    }
   });
-  updateRail();
 }
 
 const syncCards = document.querySelectorAll("[data-sync-url]");
