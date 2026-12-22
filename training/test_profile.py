@@ -150,7 +150,7 @@ class ProfileTests(TestCase):
         new = self.client.get(self.photo, **conditional)
         self.assertEqual(new.status_code, 200)
         self.assertNotEqual(first["ETag"], new["ETag"])
-        self.assertContains(self.client.get(self.url), f'src="{self.photo}"', count=2)
+        self.assertContains(self.client.get(self.url), f'src="{self.photo}"', count=3)
         self.client.force_login(self.other)
         self.assertEqual(self.client.get(self.photo, **conditional).status_code, 404)
 
