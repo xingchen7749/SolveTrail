@@ -1,6 +1,6 @@
 const rail = document.getElementById("site-rail");
 if (rail) {
-  const mobile = matchMedia("(max-width: 760px)");
+  const mobile = matchMedia("(width < 900px)");
   const toggle = document.getElementById("rail-toggle");
   const open = document.getElementById("menu-open");
   const close = document.getElementById("menu-close");
@@ -8,16 +8,22 @@ if (rail) {
   const bar = document.querySelector(".mobile-bar");
   const main = document.getElementById("main");
   const preference = "solvetrail.rail.collapsed";
-  let collapsed = false;
-  try { collapsed = localStorage.getItem(preference) === "true"; } catch {}
+  let collapsed = true;
+  try { collapsed = localStorage.getItem(preference) !== "false"; } catch {}
   document.documentElement.classList.add("nav-ready");
 
   function updateRail() {
-    document.body.classList.toggle("rail-compact", collapsed && !mobile.matches);
+    document.body.classList.toggle("rail-compact", collapsed);
     toggle.setAttribute("aria-expanded", String(!collapsed));
-    toggle.title = collapsed ? "展开侧栏" : "折叠侧栏";
+    toggle.title = collapsed ? "展开导航" : "折叠导航";
     toggle.setAttribute("aria-label", toggle.title);
   }
+
+  function updateGlass() {
+    document.body.classList.toggle("nav-scrolled", window.scrollY > 8);
+  }
+  window.addEventListener("scroll", updateGlass, { passive: true });
+  updateGlass();
 
   function setDrawer(expanded) {
     const returnFocus = !backdrop.hidden && !expanded;
@@ -32,7 +38,7 @@ if (rail) {
     } else {
       rail.removeAttribute("role");
       rail.removeAttribute("aria-modal");
-      if (returnFocus) (mobile.matches ? open : toggle).focus();
+      if (returnFocus) (mobile.matches ? open : rail.querySelector(".brand")).focus({ preventScroll: true });
     }
   }
 
@@ -66,7 +72,8 @@ if (rail) {
     updateRail();
   });
   window.addEventListener("pageshow", () => {
-    try { collapsed = localStorage.getItem(preference) === "true"; } catch {}
+    updateGlass();
+    try { collapsed = localStorage.getItem(preference) !== "false"; } catch {}
     setDrawer(false);
     updateRail();
   });
