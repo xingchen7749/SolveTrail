@@ -13,12 +13,13 @@
   <header class="mobile-bar">
     <button class="nav-control" id="menu-open" type="button" aria-label="打开导航" aria-expanded="false" aria-controls="site-rail"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
     <a class="brand" href="{% url 'dashboard' %}">SolveTrail</a>
+    <a class="profile-link" href="{% url 'profile' %}" aria-label="个人账号">{% include "training/avatar.html" %}</a>
   </header>
   <div class="rail-backdrop" hidden></div>
-  <aside class="rail" id="site-rail" aria-label="网站导航">
+  <header class="rail" id="site-rail" aria-label="网站导航">
     <div class="rail-head">
-      <a class="brand" href="{% url 'dashboard' %}"><span class="brand-mark" aria-hidden="true">↗</span><span class="brand-name">SolveTrail</span></a>
-      <button class="nav-control" id="rail-toggle" type="button" aria-label="折叠侧栏" title="折叠侧栏" aria-expanded="true" aria-controls="site-rail"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18v14H3z M9 5v14"/></svg></button>
+      <a class="brand" href="{% url 'dashboard' %}" aria-label="SolveTrail"><span class="brand-mark" aria-hidden="true">↗</span><span class="brand-name">SolveTrail</span></a>
+      <button class="nav-control" id="rail-toggle" type="button" aria-label="折叠导航" title="折叠导航" aria-expanded="true" aria-controls="site-rail"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m4 7 5 5-5 5"/><path d="m20 7-5 5 5 5"/></svg></button>
       <button class="nav-control" id="menu-close" type="button" aria-label="关闭导航"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
     </div>
     <nav aria-label="主导航">
@@ -30,11 +31,13 @@
       {% if user.is_superuser %}<a class="console-link" href="{% url 'admin-console' %}" {% if current == 'admin-console' %}aria-current="page"{% elif current|slice:":6" == 'admin-' or current == 'site-updates' %}aria-current="location"{% endif %}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 8 3v5c0 5-4 8-8 10-4-2-8-5-8-10V6z M8 12l3 3 5-6"/></svg><span class="nav-label">管理员控制台</span></a>{% endif %}
     </nav>
     <div class="rail-footer">
-      {% include "training/avatar.html" %}
-      <span class="username" title="{{ user.get_username }}">{{ user.get_username }}</span>
+      <a class="profile-link" href="{% url 'profile' %}" aria-label="个人账号 · {{ user.get_username }}">
+        {% include "training/avatar.html" %}
+        <span class="username" title="{{ user.get_username }}">{{ user.get_username }}</span>
+      </a>
       <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="nav-control" type="submit" aria-label="退出" title="退出"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4H5v16h5 M10 12h11m-4-4 4 4-4 4"/></svg></button></form>
     </div>
-  </aside>
+  </header>
   {% endwith %}
 {% endif %}
 <main class="main" id="main">
