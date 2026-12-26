@@ -33,8 +33,8 @@ android {
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         // Android releases can advance independently of the website.
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "2026.12.27"
     }
 
 }

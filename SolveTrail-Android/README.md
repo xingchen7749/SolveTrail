@@ -5,9 +5,15 @@ SolveTrail 以系统 WebView 打开 [SolveTrail](https://train.xingchen7749.xyz)
 | 项目 | 当前值 |
 | --- | --- |
 | 应用名 / 包名 | SolveTrail / `xyz.xingchen7749.solvetrail` |
-| 版本 | 0.2.0，versionCode 2 |
+| 版本 | `2026.12.27`，versionCode `3` |
 | 最低 / 目标 API | 24 / 36 |
 | 默认站点 | `https://train.xingchen7749.xyz` |
+
+## 版本规则
+
+安卓端按北京时间的发版日期命名，格式为 `年.月.日`，月、日不补零，例如 `2027.1.5`。同一天再次发版时保留日期，每次发版都将 `versionCode` 加一。重新构建同一版本时保持原值。
+
+发版时同步更新 [pubspec.yaml](pubspec.yaml) 的 `version`（如 `2026.12.27+3`）和 [应用 Gradle 配置](android/app/build.gradle.kts) 的 `versionName`、`versionCode`，并核对生成的 APK 清单。
 
 ## 构建与测试
 
@@ -40,7 +46,7 @@ adb -d shell am start -n xyz.xingchen7749.solvetrail/.MainActivity
 
 调试包使用本机 Android 调试密钥。覆盖安装需要包名与签名一致、版本号不降低。换电脑时先妥善迁移原签名密钥，核对旧包证书。正式发布需单独配置发布签名。保留的 APK 放在根目录 `artifacts/`，该目录不进入 Git，也不受 `flutter clean` 影响。每次构建都会更新 `build/app/outputs/flutter-apk/app-debug.apk`，归档时使用不同文件名。
 
-自建站点请在构建命令末尾追加 `--dart-define=SOLVETRAIL_HOST=train.example.com`。只填域名，确保手机能打开对应的 HTTPS 登录页。站点配置独立维护。修改版本时同步更新 [pubspec.yaml](pubspec.yaml) 和 [应用 Gradle 配置](android/app/build.gradle.kts)，以 APK 实际清单为准。
+自建站点请在构建命令末尾追加 `--dart-define=SOLVETRAIL_HOST=train.example.com`。只填域名，确保手机能打开对应的 HTTPS 登录页。站点配置独立维护。
 
 ## 代码与站点交互
 
@@ -64,3 +70,20 @@ adb -d shell am start -n xyz.xingchen7749.solvetrail/.MainActivity
 ## 仓库管理
 
 提交 Kotlin 源码、资源、测试、Flutter 配置、`pubspec.lock`、`.metadata` 和完整 Gradle Wrapper。忽略本机 `android/local.properties`、签名密钥、凭据、缓存、构建输出和 APK。移动目录后在新根目录重新运行构建命令，勿复制其他机器的 SDK 路径。
+
+## 正式发布
+
+从 [GitHub Releases](https://github.com/xingchen7749/SolveTrail/releases) 下载对应的 APK 和同名 .sha256 文件。用 PowerShell 的 `Get-FileHash` 比对 SHA-256。正式证书 SHA-256 为 `aab1c0fe1b1343890f511a1f2ac3ebb42930f94d4caa7a5e8874e8f9b288034e`。从调试版切换时需要卸载，先确认能重新登录。正式版升级使用原证书，保留应用数据。
+
+只在独立的 `android-release` 分支维护发版提交，不向网站 main 推送发版变更。先同步版本字段和本页，执行上面的构建测试，再在 Android 工程根目录运行以下命令。
+
+```powershell
+flutter build apk --release --target-platform android-arm64 --no-pub
+./sign-release.ps1
+```
+
+Gradle 生成未签名的中间包，禁止直接分发。Windows 脚本读取当前用户主目录下 .solvetrail/signing/solvetrail-release.p12 和由 ConvertFrom-SecureString 生成的 password.dpapi，使用 solvetrail 别名和同一库密码签名，校验证书、对齐和清单后归档至 artifacts/local/。密钥库和密码须分别备份，DPAPI 文件依赖原 Windows 账号。禁止提交密钥或输出密码。
+
+首发 versionCode 为 3，以后每次发版加一。首次标签为 android-2026.12.27，附件为 SolveTrail-2026.12.27.apk。同日第 N 次发布的 versionName 仍为当天日期，本地签名加参数 `-Suffix -2`（以第二次为例），标签和文件名分别为 android-2026.12.27-2 和 SolveTrail-2026.12.27-2.apk。每次核对历史标签和 Release，禁止复用标签。
+
+确认测试通过后先推送 android-release 分支，再从该提交创建并推送对应的 android-* 标签。[发布工作流](../.github/workflows/android-release.yml) 依据上海日期、分支历史和旧标签验证版本。仅授权管理员创建发布标签。android-production 环境只允许 android-* 标签，使用 ANDROID_KEYSTORE_BASE64、ANDROID_KEYSTORE_PASSWORD、ANDROID_KEY_ALIAS、ANDROID_KEY_PASSWORD 四项 Secrets 和 ANDROID_CERT_SHA256 变量（小写无分隔符）。构建、签名和发布分开运行。最后下载发布附件，核对校验值及证书，在独立设备上测试安装与启动。不同构建环境生成的 APK 文件哈希可能不同，以 Release 附件为准。

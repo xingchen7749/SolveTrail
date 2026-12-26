@@ -31,3 +31,5 @@
 公共入口是 [base.html](../training/templates/training/base.html)。`base.css` 定义主题和基础排版，`navigation.css` 与 `navigation.js` 只在登录后加载。分区样式通过 `section_styles` 在公共组件之前引入，页面专用资源通过 `page_assets` 引入。记录表格拖动由 `submissions.js` 处理，总览和平台账号页共享 `sync.js`。
 
 Android 读取 `signed-out` 清理失效会话，按 `dialog[open]`、`drawer-open` 和 `menu-close` 处理系统返回。修改这些标记时同时检查[客户端交互](../SolveTrail-Android/README.md#代码与站点交互)。
+
+Android 在 android-release 分支通过 [独立工作流](../.github/workflows/android-release.yml) 构建、隔离签名和发布。网站升级器仅跟踪 main。

@@ -1,7 +1,7 @@
 name: solvetrail
 description: "SolveTrail 个人算法训练客户端"
 publish_to: 'none'
-version: 0.2.0+2
+version: 2026.12.27+3
 
 environment:
   sdk: ^3.14.3

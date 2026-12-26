@@ -1,0 +1,157 @@
+name: Android release
+on:
+  push:
+    tags: ['android-*']
+
+permissions:
+  contents: read
+concurrency:
+  group: solvetrail-android-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      code: ${{ steps.version.outputs.code }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          sparse-checkout: SolveTrail-Android
+      - id: version
+        name: Check release branch, date, sequence and versionCode
+        working-directory: SolveTrail-Android
+        shell: bash
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor HEAD origin/android-release
+          date=$(TZ=Asia/Shanghai date +%Y.%-m.%-d)
+          tag="android-$date"
+          n=1
+          max=0
+          while read -r ref; do
+            [[ "$ref" == "$GITHUB_REF_NAME" ]] && continue
+            prev=$(git show "refs/tags/$ref:SolveTrail-Android/pubspec.yaml" | sed -n 's/^version: .*+//p')
+            [[ "$prev" =~ ^[1-9][0-9]*$ ]]
+            if (( prev > max )); then max=$prev; fi
+            if [[ "$ref" == "$tag" || "$ref" == "$tag"-* ]]; then n=$((n+1)); fi
+          done < <(git tag --list 'android-*')
+          if (( n > 1 )); then tag="$tag-$n"; fi
+          [[ "$tag" == "$GITHUB_REF_NAME" ]]
+          code=$(sed -n 's/^version: .*+//p' pubspec.yaml)
+          [[ "$code" =~ ^[1-9][0-9]*$ ]]
+          (( code == (max == 0 ? 3 : max+1) ))
+          grep -Fx "version: $date+$code" pubspec.yaml
+          echo "version=$date" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install SDKs
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358"
+          git clone --depth 1 --branch 3.50.3 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Test and build unsigned APK
+        working-directory: SolveTrail-Android
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter analyze --no-pub
+          flutter build apk --debug --target-platform android-arm64 --no-pub
+          bash android/gradlew -p android :app:testDebugUnitTest -Ptarget-platform=android-arm64
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify build/app/outputs/flutter-apk/app-debug.apk
+          flutter build apk --release --target-platform android-arm64 --no-pub
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: unsigned
+          path: SolveTrail-Android/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: android-production
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: unsigned
+      - name: Verify manifest and alignment
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          CODE: ${{ needs.build.outputs.code }}
+        run: |
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          test -x "$tools/apksigner" || "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0"
+          "$tools/zipalign" -c 4 app-release.apk
+          "$tools/aapt" dump badging app-release.apk > manifest.txt
+          grep -F "package: name='xyz.xingchen7749.solvetrail' versionCode='$CODE' versionName='$VERSION'" manifest.txt
+          if grep -q '^application-debuggable' manifest.txt; then exit 1; fi
+      - name: Sign with production key
+        env:
+          STORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -eu
+          umask 077
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$STORE" | base64 -d > "$key"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks "$key" --ks-type PKCS12 \
+            --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS \
+            --v4-signing-enabled false --out "SolveTrail-${GITHUB_REF_NAME#android-}.apk" app-release.apk
+      - name: Check certificate and create checksum
+        env:
+          CERT: ${{ vars.ANDROID_CERT_SHA256 }}
+        run: |
+          apk="SolveTrail-${GITHUB_REF_NAME#android-}.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$apk" > verification.txt
+          grep -Fx "Signer #1 certificate SHA-256 digest: $CERT" verification.txt
+          sha256sum "$apk" > "$apk.sha256"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: signed
+          path: SolveTrail-*.apk*
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: [build, sign]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: signed
+      - name: Publish verified APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+          CODE: ${{ needs.build.outputs.code }}
+        run: |
+          set -eu
+          apk="SolveTrail-${GITHUB_REF_NAME#android-}.apk"
+          sha256sum -c "$apk.sha256"
+          title="SolveTrail Android $VERSION"
+          if [[ "$GITHUB_REF_NAME" != "android-$VERSION" ]]; then title="$title (${GITHUB_REF_NAME##*-})"; fi
+          cat > notes.md <<EOF
+          Android 7.0 及以上版本，versionCode $CODE。下载 **$apk** 安装，需联网使用系统 WebView。
+
+          正式版可覆盖升级同签名的旧正式版。调试版签名不同，首次切换需先卸载调试版，本地数据会清除，请准备好重新登录。
+
+          APK SHA-256 $(cut -d' ' -f1 "$apk.sha256")
+
+          证书 SHA-256 aab1c0fe1b1343890f511a1f2ac3ebb42930f94d4caa7a5e8874e8f9b288034e
+          EOF
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$title" --notes-file notes.md "$apk" "$apk.sha256"

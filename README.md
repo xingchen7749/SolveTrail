@@ -47,3 +47,5 @@ docker compose up --build -d
 ```powershell
 docker compose exec web python manage.py test
 ```
+
+Android 正式安装包见 [GitHub Releases](https://github.com/xingchen7749/SolveTrail/releases)，[独立发布说明](SolveTrail-Android/README.md#正式发布)包含签名验证和升级步骤。
