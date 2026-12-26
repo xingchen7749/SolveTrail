@@ -1,4 +1,10 @@
 {% extends 'training/base.html' %}
+{% load static %}
+{% block page_assets %}
+  <link rel="stylesheet" href="{% static 'training/css/records.css' %}">
+  <script src="{% static 'training/js/submissions.js' %}" defer></script>
+  <script src="{% static 'training/js/records.js' %}" defer></script>
+{% endblock %}
 {% block title %}过题记录 · SolveTrail{% endblock %}
 {% block content %}
 <header class="page-head"><h1>过题记录</h1></header>

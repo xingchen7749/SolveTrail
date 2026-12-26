@@ -1,0 +1,8 @@
+# Keep gradlew, gradlew.bat and gradle/wrapper/ in source control.
+/.gradle/
+/.kotlin/
+/captures/
+/local.properties
+GeneratedPluginRegistrant.java
+.cxx/
+.externalNativeBuild/

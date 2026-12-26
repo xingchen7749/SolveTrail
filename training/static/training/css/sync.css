@@ -1,0 +1,12 @@
+.sync-card { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 9px; padding: .75rem .83rem; }
+.sync-card-head { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: .5rem; }
+.sync-platform { display: inline-flex; align-items: center; gap: .45rem; font-weight: 700; overflow-wrap: anywhere; }
+.sync-dot { flex: none; width: .58rem; height: .58rem; border-radius: 50%; background: var(--green); }
+.sync-handle { margin-top: .2rem; color: var(--muted); font-size: .85rem; overflow-wrap: anywhere; }
+.sync-meta { display: flex; flex-wrap: wrap; gap: .25rem .55rem; margin-top: .35rem; font-size: .83rem; color: var(--muted); }
+.sync-meta p { flex-basis: 100%; margin: 0; }
+.sync-session-status { margin: .45rem 0 0; font-size: .85rem; }
+.sync-session { margin-top: .45rem; }
+.sync-session p { margin: .4rem 0; font-size: .85rem; }
+.sync-actions { flex-wrap: wrap; justify-content: flex-end; }
+.sync-session-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .65rem; }

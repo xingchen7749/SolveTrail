@@ -1,5 +1,13 @@
 {% extends 'training/base.html' %}
 {% load static %}
+{% block page_assets %}
+  <link rel="stylesheet" href="{% static 'training/css/records.css' %}">
+  <link rel="stylesheet" href="{% static 'training/css/sync.css' %}">
+  <link rel="stylesheet" href="{% static 'training/css/dashboard.css' %}">
+  <script src="{% static 'training/js/submissions.js' %}" defer></script>
+  <script src="{% static 'training/js/sync.js' %}" defer></script>
+  <script src="{% static 'training/js/dashboard.js' %}" defer></script>
+{% endblock %}
 {% block title %}训练总览 · SolveTrail{% endblock %}
 {% block content %}
 <header class="page-head"><h1>训练总览</h1></header>
@@ -36,7 +44,7 @@
     <p class="rating-detail" aria-live="polite"></p>
     <noscript>启用 JavaScript 后可查看 Rating 曲线。</noscript>
     {{ rating_series|json_script:"rating-series" }}
-    <script src="{% static 'training/rating_chart.js' %}" defer></script>
+    <script src="{% static 'training/js/rating_chart.js' %}" defer></script>
   {% else %}
     <p class="empty">尚未绑定支持 Rating 的平台账号。</p>
   {% endif %}

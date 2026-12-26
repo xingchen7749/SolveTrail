@@ -1,9 +1,9 @@
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta, timezone
 
-from ..archive import build_entry
-from ..credentials import numeric_uid
-from ..platforms import InputError
+from training.credentials import numeric_uid
+from training.platforms import InputError
+from training.services.archive import build_entry
 
 CHINA_TIME = timezone(timedelta(hours=8))
 

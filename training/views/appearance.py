@@ -5,8 +5,8 @@ from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect
 from django.views.decorators.http import require_http_methods
 
-from ..analytics import render_training_page
-from ..models import AppearancePreference
+from training.models import AppearancePreference
+from training.services.analytics import render_training_page
 
 
 MODES = {"system": "跟随系统", "light": "浅色", "dark": "深色"}

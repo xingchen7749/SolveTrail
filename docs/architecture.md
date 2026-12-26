@@ -1,0 +1,33 @@
+# SolveTrail 项目架构
+
+网站由 Django 处理请求，PostgreSQL 保存账号、训练归档、比赛目录和后台任务。Web 和 Worker 使用同一个镜像，分别运行 Gunicorn 和 `sync_worker`。Android 客户端用系统 WebView 打开网站，有自己的构建入口。
+
+## 一次同步如何完成
+
+1. [账号视图](../training/views/accounts.py) 校验登录身份、训练资料归属和写权限。手动同步通过带 CSRF 保护的 POST 发起。
+2. [同步服务](../training/services/sync.py) 创建或复用任务。[Worker](../training/management/commands/sync_worker.py) 在账号同步和比赛目录任务之间轮换。
+3. [平台适配器](../training/sync_adapters/) 请求并解析各平台的分页结果。[归档服务](../training/services/archive.py) 按账号和提交来源写入记录，保留同一题的多条来源。任务按页保存进度。
+4. [训练视图](../training/views/records.py) 按当前训练成员查询过题和 Rating。总览分别统计全部归档和各已绑定平台的记录，按统一题目标识对 AC 去重。总览、平台账号页和补题 Tracker 批量读取各账号的最新同步任务。管理员关联成员后只能查看，个人设置仍按登录身份读取。
+
+## 比赛和补题
+
+| 入口 | 职责 |
+| --- | --- |
+| [赛事视图](../training/views/contest_center.py) | 日程、参赛核验、Tracker 和目录任务状态的权限校验与展示 |
+| [目录队列](../training/contests/catalog.py) | 领取任务、校验执行批次、写入比赛目录和题单 |
+| [赛事调度](../training/contests/contest_center.py) | 选择来源，按断点分步读取，在有效执行批次内发布结果，处理重试 |
+| [日程](../training/contests/calendar_sources.py) · [题单](../training/contests/tracker_sources.py) · [参赛证据](../training/contests/contest_progress.py) | 解析各平台的原始数据，区分公开内容和账号私有资料 |
+
+补题状态使用个人过题归档。赛内 AC 还要匹配比赛、参赛账号和提交时间。题目标识的归一化集中在 [platforms.py](../training/platforms.py)。
+
+## 站点维护
+
+[自动更新](../training/services/update_schedules.py) 把定时同步和日程刷新派发到已有队列。[访问统计](../training/services/analytics.py) 按登录身份和上海日期归集。
+
+[网站升级](../training/services/site_updates.py) 通过受限的文件协议提交请求。[宿主机程序](../deploy/site_updater.py) 执行构建、备份、切换和恢复。Web 和 Worker 不需要 Docker 权限。操作步骤见[升级与恢复指南](site-updates.md)。
+
+## 网页资源
+
+公共入口是 [base.html](../training/templates/training/base.html)。`base.css` 定义主题和基础排版，`navigation.css` 与 `navigation.js` 只在登录后加载。分区样式通过 `section_styles` 在公共组件之前引入，页面专用资源通过 `page_assets` 引入。记录表格拖动由 `submissions.js` 处理，总览和平台账号页共享 `sync.js`。
+
+Android 读取 `signed-out` 清理失效会话，按 `dialog[open]`、`drawer-open` 和 `menu-close` 处理系统返回。修改这些标记时同时检查[客户端交互](../SolveTrail-Android/README.md#代码与站点交互)。

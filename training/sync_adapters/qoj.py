@@ -3,8 +3,8 @@ from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from urllib.parse import parse_qs, unquote, urlencode, urljoin, urlsplit
 
-from ..archive import build_entry
-from ..models import Platform
+from training.models import Platform
+from training.services.archive import build_entry
 from .common import SyncError, dated_pages, timestamp
 from .transport import QOJ
 

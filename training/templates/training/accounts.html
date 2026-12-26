@@ -1,4 +1,11 @@
 {% extends 'training/settings_base.html' %}
+{% load static %}
+{% block page_assets %}
+  <link rel="stylesheet" href="{% static 'training/css/sync.css' %}">
+  <link rel="stylesheet" href="{% static 'training/css/accounts.css' %}">
+  <script src="{% static 'training/js/sync.js' %}" defer></script>
+  <script src="{% static 'training/js/accounts.js' %}" defer></script>
+{% endblock %}
 {% block title %}平台账号 · SolveTrail{% endblock %}
 {% block settings_content %}
 <section class="account-page" aria-labelledby="accounts-title">

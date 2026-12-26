@@ -1,8 +1,12 @@
 .env
+.env.*
+!.env.example
 .venv/
 __pycache__/
 *.py[cod]
 *.sqlite3
 staticfiles/
 .coverage
+.pytest_cache/
+.ruff_cache/
 compose.override.yaml

@@ -1,4 +1,8 @@
 {% extends "training/settings_base.html" %}
+{% load static %}
+{% block page_assets %}
+  <link rel="stylesheet" href="{% static 'training/css/settings.css' %}">
+{% endblock %}
 {% block title %}{{ title }} · SolveTrail{% endblock %}
 {% block settings_content %}
 <div class="profile-settings">

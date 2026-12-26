@@ -1,20 +1,24 @@
 from collections import defaultdict
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.db.models import Q
 from django.http import Http404, JsonResponse
-from django.shortcuts import redirect
+from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
-from ..analytics import record_activity, render_training_page
-from .. import calendar_sources, catalog, contest_center, contest_progress, sync, tracker_sources
-from ..contest_sources import contest_url, problem_order
-from ..models import CatalogJob, ContestCenterSource, ContestParticipation, ContestProblem, Platform, PlatformAccount, Problem, ProblemMetadata, Record
-from ..platforms import InputError
+from training.contests import calendar_sources, catalog, contest_center, contest_progress, tracker_sources
+from training.contests.contest_sources import contest_url, problem_order
+from training.models import (
+    CatalogJob, ContestCenterSource, ContestParticipation, ContestProblem, Platform, PlatformAccount, Problem,
+    ProblemMetadata, Record,
+)
+from training.platforms import InputError
+from training.services import sync
+from training.services.analytics import record_activity, render_training_page
 from .common import is_valid_site_pk, paginate, training_view
 
 PHASES = (("upcoming", "即将开始"), ("running", "进行中"), ("finished", "最近结束"), ("attended", "已参加"))
@@ -259,7 +263,7 @@ def tracker_context(request):
     add_difficulty(page_tasks, platform)
     columns = max((row["size"] for row in page_obj), default=0)
 
-    return {"kind": kind, "archive_tracker": platform in tracker_sources.ARCHIVE_PLATFORMS, "tracker_platform": platform, "trackers": TRACKERS, "accounts": accounts,
+    return {"kind": kind, "archive_tracker": platform in tracker_sources.ARCHIVE_PLATFORMS, "trackers": TRACKERS, "accounts": accounts,
             "account": account_value, "categories": categories, "category": category, "q": query,
             "page_obj": page_obj, "columns": range(1, columns + 1),
             "completed": sum(not row["pending"] and row["size"] == row["solved"] for row in rows),
@@ -337,7 +341,8 @@ def status_for(user, kind=None):
                        "auto_status": auto.get_status_display() if auto else ""})
     if kind:
         platform = tracker_sources.KINDS[kind]
-        for account in PlatformAccount.objects.filter(owner=user, platform=platform):
+        accounts = PlatformAccount.objects.filter(owner=user, platform=platform)
+        for account in sync.with_latest_job(accounts):
             job = sync.visible_job(account)
             if job:
                 checks.append({"id": f"sync-{job.pk}", "account": account.pk, "label": str(account), "status": job.status,
@@ -470,3 +475,11 @@ def action(request):
             params[field] = value
     location = reverse(target)
     return redirect(f"{location}?{urlencode(params)}" if params else location)
+
+
+@training_view
+@require_GET
+def job_status(request, pk):
+    job = get_object_or_404(CatalogJob, pk=pk, owner=request.training_owner)
+    return JsonResponse({"status": job.status, "label": job.get_status_display(), "fetched": job.fetched,
+                         "error": job.error, "finished_at": job.finished_at})

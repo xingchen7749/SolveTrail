@@ -10,9 +10,9 @@ from urllib.request import build_opener, urlopen
 
 from django.views.decorators.debug import sensitive_variables
 
-from ..archive import build_entry
-from ..models import Platform
-from ..platforms import InputError
+from training.models import Platform
+from training.platforms import InputError
+from training.services.archive import build_entry
 from .common import SyncError, dated_pages, rating_event, rating_summary
 from .transport import NoRedirect
 

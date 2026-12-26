@@ -1,4 +1,6 @@
 {% extends console_layout|default:"training/base.html" %}
+{% load static %}
+{% block section_styles %}<link rel="stylesheet" href="{% static 'training/css/admin.css' %}">{% endblock %}
 {% block title %}{{ title }} · SolveTrail{% endblock %}
 {% block content %}
 <div data-console-pane="list" data-total="{{ total|default_if_none:'' }}">

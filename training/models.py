@@ -103,13 +103,6 @@ class Record(models.Model):
         ordering = [models.F("submitted_at").desc(nulls_last=True), "-created_at", "-pk"]
         constraints = [models.UniqueConstraint(fields=["owner", "identity"], name="unique_record_identity")]
 
-    @property
-    def source_labels(self):
-        labels = {"codeforces": "Codeforces API",
-                  "luogu-public": "洛谷公开过题", "leetcode-public": "LeetCode 国际站公开 AC"}
-        return [labels.get(source, f"{Platform(source).label} 同步" if source in Platform.values else source)
-                for source in self.sources]
-
 
 class CatalogProblem(models.Model):
     source = models.CharField(max_length=40)

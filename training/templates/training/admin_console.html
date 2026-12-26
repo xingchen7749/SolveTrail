@@ -1,5 +1,11 @@
 {% extends 'training/base.html' %}
 {% load static %}
+{% block section_styles %}<link rel="stylesheet" href="{% static 'training/css/admin.css' %}">{% endblock %}
+{% block page_assets %}
+  {% if section == 'users' or section == 'updates' or section == 'automatic' %}
+    <script src="{% static 'training/js/admin_console.js' %}" defer></script>
+  {% endif %}
+{% endblock %}
 {% block title %}管理员控制台 · SolveTrail{% endblock %}
 {% block content %}
 <header class="page-head workbench-heading">
@@ -51,8 +57,6 @@
     <button type="submit">保存关联</button>
   </form>
 </section>
-{% endif %}
-{% if section == 'users' %}
 <dialog class="console-dialog" aria-labelledby="console-dialog-title">
   <header class="console-dialog-head">
     <h2 id="console-dialog-title"></h2><button data-close type="button">关闭</button>
@@ -66,6 +70,5 @@
     </section>
   </div>
 </dialog>
-<script src="{% static 'training/admin_console.js' %}" defer></script>
 {% endif %}
 {% endblock %}

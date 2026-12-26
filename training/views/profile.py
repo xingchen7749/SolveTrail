@@ -17,9 +17,9 @@ from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods, require_safe
 from django.views.decorators.vary import vary_on_cookie
 
-from ..analytics import render_training_page
-from ..forms import AvatarForm, CurrentPasswordForm, UsernameChangeForm
-from ..models import ProfileChangeVerification, UserAvatar
+from training.forms import AvatarForm, CurrentPasswordForm, UsernameChangeForm
+from training.models import ProfileChangeVerification, UserAvatar
+from training.services.analytics import render_training_page
 
 
 def avatar_context(request):

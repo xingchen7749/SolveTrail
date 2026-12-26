@@ -1,9 +1,7 @@
 from django.contrib.auth import views as auth
 from django.urls import path
 
-from training.views import accounts, admin_console, contest_center, discovery, records, registration
-
-from training.views import profile
+from training.views import accounts, admin_console, contest_center, profile, records, registration
 from training.views.appearance import appearance
 
 urlpatterns = [
@@ -33,7 +31,7 @@ urlpatterns = [
     path("logout/", auth.LogoutView.as_view(), name="logout"),
     path("", records.dashboard, name="dashboard"),
     path("records/", records.records, name="records"),
-    path("api/catalog/jobs/<int:pk>/", discovery.job_status, name="catalog-job-status"),
+    path("api/catalog/jobs/<int:pk>/", contest_center.job_status, name="catalog-job-status"),
     path("contest-center/", contest_center.calendar, name="contest-center"),
     path("tracker/", contest_center.tracker, name="tracker"),
     path("contest-center/actions/", contest_center.action, name="contest-center-action"),

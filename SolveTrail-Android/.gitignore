@@ -1,0 +1,49 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.keystore.*
+*.p12
+*.pfx
+*.pem
+*.key
+key.properties
+keystore.properties
+
+# Generated APKs and local archives
+/artifacts/
+*.apk
+*.aab
+*.idsig
+*.apks
+*.symbols
+*.map.json
+/build/
+/coverage/
+/android/build/
+/android/app/build/
+/android/app/debug/
+/android/app/profile/
+/android/app/release/
+
+# Flutter and Dart (keep pubspec.lock and .metadata)
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+.widget_preview/
+**/doc/api/
+
+# Tools and editors
+*.class
+*.log
+*.swp
+*.iml
+*.ipr
+*.iws
+.idea/
+.DS_Store
+Thumbs.db

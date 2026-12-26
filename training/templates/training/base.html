@@ -4,8 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}SolveTrail{% endblock %}</title>
-  <link rel="stylesheet" href="{% static 'training/site.css' %}">
-  <script src="{% static 'training/site.js' %}" defer></script>
+  <link rel="stylesheet" href="{% static 'training/css/base.css' %}">
+  {% if user.is_authenticated %}
+    <link rel="stylesheet" href="{% static 'training/css/navigation.css' %}">
+    <script src="{% static 'training/js/navigation.js' %}" defer></script>
+  {% endif %}
+  {% block section_styles %}{% endblock %}
+  <link rel="stylesheet" href="{% static 'training/css/components.css' %}">
+  {% block page_assets %}{% endblock %}
 </head>
 <body class="{% if not user.is_authenticated %}signed-out{% endif %}">
 {% if user.is_authenticated %}

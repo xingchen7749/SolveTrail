@@ -6,11 +6,11 @@ from django.core.management.base import BaseCommand
 from django.db import close_old_connections
 from django.utils import timezone
 
-from training.site_updates import directory
-from training import catalog
-from training.contest_center import schedule_due
+from training.contests import catalog
+from training.contests.contest_center import schedule_due
 from training.models import Platform, SyncJob
-from training.sync import claim_next, current_attempt, run_job
+from training.services.site_updates import directory
+from training.services.sync import claim_next, current_attempt, run_job
 from training.sync_adapters.codeforces import CodeforcesClient
 from training.sync_adapters.transport import WebSyncClient
 

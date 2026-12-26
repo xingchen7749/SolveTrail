@@ -33,7 +33,7 @@
   {% if not request.training_read_only %}
   {% if item.account.platform == 'codeforces' %}
     <p class="sync-session-status muted">{% if item.api_saved %}已保存 API 凭据{% else %}匿名同步{% endif %}</p>
-    {% if manage_session and item.key_available %}
+    {% if manage_session and key_available %}
       <form class="sync-session form-stack" method="post" action="{% url 'account-session' item.account.pk %}">
         {% csrf_token %}
         <label>API Key<input name="api_key" type="password" maxlength="256" autocomplete="off" required></label>
@@ -57,11 +57,11 @@
   {% if item.session_fields %}
     <p class="sync-session-status muted">
       {% if item.recent_ac_only %}可同步最近 20 条公开 AC
-      {% elif not item.key_available %}站点未配置会话加密密钥
+      {% elif not key_available %}站点未配置会话加密密钥
       {% elif item.session_saved %}已保存登录会话
       {% elif item.account.platform == 'luogu' %}可同步公开过题{% else %}未保存登录会话{% endif %}
     </p>
-    {% if manage_session and item.key_available %}
+    {% if manage_session and key_available %}
       <div class="sync-session">
         <p class="muted">在平台官网登录后，从浏览器开发者工具的 Cookie 列表复制下列值。</p>
         <form class="form-stack" method="post" action="{% url 'account-session' item.account.pk %}">

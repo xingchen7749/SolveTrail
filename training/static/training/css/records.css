@@ -1,0 +1,27 @@
+.record-search { margin-bottom: 1rem; }
+.record-search button[hidden] { display: none; }
+.record-toolbar { display: flex; align-items: end; flex-wrap: wrap; gap: .75rem; }
+.record-toolbar label {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: .35rem;
+  flex: 0 1 11rem; min-width: 0; max-width: 100%;
+  color: var(--muted); font-size: .87rem; font-weight: 650;
+}
+.record-toolbar .record-keyword { flex: 1 1 17rem; }
+.record-toolbar select, .record-toolbar input { width: 100%; min-width: 0; height: 40px; font-size: 1rem; font-weight: 400; }
+.record-toolbar select { text-overflow: ellipsis; }
+.record-day h2 { display: flex; align-items: baseline; gap: .75rem; margin: 0 0 .2rem; padding-bottom: .5rem; border-bottom: 1px solid var(--line); font-size: 1rem; }
+.record-day h2 small { font-weight: 400; }
+.submission-scroll { container: submission-scroll / inline-size; }
+.submission-table { min-width: 48rem; table-layout: fixed; overflow-wrap: anywhere; }
+.submission-detail { container-name: submission-detail; }
+.submission-detail .submission-table { min-width: 36rem; }
+@container submission-scroll (width < 48rem) {
+  .submission-table { cursor: grab; }
+}
+@container submission-detail (width < 36rem) {
+  .submission-table { cursor: grab; }
+}
+.submission-table a { cursor: pointer; }
+.submission-scroll.is-dragging .submission-table,
+.submission-scroll.is-dragging .submission-table * { cursor: grabbing; }
+.record-platform { width: fit-content; max-width: 100%; padding: .3rem .55rem; border-radius: 6px; background: var(--hover); color: var(--deep); font-size: .8rem; font-weight: 650; overflow-wrap: anywhere; }

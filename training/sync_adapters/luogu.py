@@ -2,12 +2,13 @@ import json
 import re
 from urllib.parse import unquote, urlencode
 
-from ..archive import build_entry
-from ..credentials import numeric_uid
-from ..models import Platform
-from ..platforms import InputError
+from training.credentials import numeric_uid
+from training.models import Platform
+from training.platforms import InputError
+from training.services.archive import build_entry
 from .common import (
-    SyncError, dated_pages, nested, parse_page, positive_id, rating_event, rating_summary, response_rows, submission,
+    SyncError, dated_pages, nested, parse_page, positive_id, rating_event, rating_summary, response_rows,
+    submission,
 )
 from .transport import LUOGU
 

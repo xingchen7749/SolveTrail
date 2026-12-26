@@ -1,0 +1,34 @@
+* { box-sizing: border-box; }
+:root {
+  color-scheme: light dark;
+  scroll-padding-top: 84px;
+  --ink: light-dark(var(--light-ink), var(--dark-ink));
+  --paper: light-dark(var(--light-paper), var(--dark-paper));
+  --green: light-dark(var(--light-accent), var(--dark-accent));
+  --deep: var(--ink);
+  --card: var(--paper);
+  --surface: color-mix(in srgb, var(--ink) 3%, var(--paper));
+  --hover: color-mix(in srgb, var(--ink) 8%, var(--paper));
+  --line: color-mix(in srgb, var(--ink) 18%, var(--paper));
+  --muted: color-mix(in srgb, var(--ink) 72%, var(--paper));
+  --danger: light-dark(#a2292d, #ffada9);
+  font-family: "Segoe UI", "Microsoft YaHei UI", "Noto Sans CJK SC", sans-serif;
+  font-size: 15px;
+}
+body { margin: 0; color: var(--ink); background: var(--paper); }
+
+a { color: var(--ink); text-underline-offset: 3px; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 3px solid var(--green); outline-offset: 3px; }
+h1, h2, p { margin-top: 0; }
+h1 { margin-bottom: .35rem; font-size: clamp(1.65rem, 2.5vw, 2.15rem); letter-spacing: -.04em; line-height: 1.12; overflow-wrap: anywhere; }
+h2 { margin-bottom: 1rem; font-size: 1.12rem; letter-spacing: -.018em; }
+.muted, small, .empty, .page-head p { color: var(--muted); }
+p { line-height: 1.65; }
+
+:root[data-mode="light"] { color-scheme: light; }
+:root[data-mode="dark"] { color-scheme: dark; }
+
+.brand { display: flex; align-items: center; gap: 9px; font-size: 1.2rem; font-weight: 700; letter-spacing: -.035em; text-decoration: none; color: var(--ink); }
+.brand-mark, .avatar { display: grid; place-items: center; flex: none; width: 32px; height: 32px; }
+.brand-mark { background: var(--ink); color: var(--paper); border-radius: 10px; font-size: 1.45rem; }

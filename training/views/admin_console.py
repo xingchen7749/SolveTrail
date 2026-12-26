@@ -21,9 +21,13 @@ from django.views.decorators.http import require_http_methods
 
 from django.utils import timezone
 
-from .. import analytics, calendar_sources, site_updates, update_schedules
-from ..forms import ConsoleUserForm, RegisterForm, UpdateScheduleForm
-from ..models import UpdateSchedule, ContestCenterSource, AdminMemberLink, CatalogJob, Contest, ContestParticipation, PlatformAccount, Record, SyncJob
+from training.contests import calendar_sources
+from training.forms import ConsoleUserForm, RegisterForm, UpdateScheduleForm
+from training.models import (
+    UpdateSchedule, ContestCenterSource, AdminMemberLink, CatalogJob, Contest, ContestParticipation,
+    PlatformAccount, Record, SyncJob,
+)
+from training.services import analytics, site_updates, update_schedules
 from .accounts import has_running_jobs
 from .common import is_valid_site_pk, paginate
 

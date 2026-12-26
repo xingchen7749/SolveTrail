@@ -1,0 +1,25 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent">
+
+    <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+        android:id="@+id/refresh" android:layout_width="match_parent" android:layout_height="match_parent">
+        <WebView android:id="@+id/web" android:layout_width="match_parent" android:layout_height="match_parent" />
+    </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+
+    <LinearLayout android:id="@+id/message" android:orientation="vertical" android:gravity="center"
+        android:padding="24dp" android:layout_width="match_parent" android:layout_height="match_parent">
+        <ImageView android:layout_width="64dp" android:layout_height="64dp"
+            android:src="@drawable/ic_solvetrail" android:contentDescription="SolveTrail" />
+        <TextView android:id="@+id/title" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="SolveTrail" android:textStyle="bold" android:textSize="22sp" android:layout_marginTop="18dp" />
+        <TextView android:id="@+id/detail" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:gravity="center" android:textSize="15sp" android:layout_marginTop="10dp" />
+        <Button android:id="@+id/retry" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="24dp" android:visibility="gone" android:text="重新加载"
+            android:background="@drawable/retry_button" android:minWidth="128dp" android:minHeight="46dp"
+            android:textColor="#FFFFFF" android:textSize="15sp" />
+    </LinearLayout>
+
+    <ProgressBar android:id="@+id/progress" style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent" android:layout_height="3dp" android:progressTint="#3866EF" />
+</FrameLayout>

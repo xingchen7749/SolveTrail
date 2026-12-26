@@ -1,7 +1,13 @@
 .git
 .venv
 .env
+.env.*
+.github
+.coverage
+.pytest_cache
+.ruff_cache
 **/__pycache__
 *.sqlite3
 staticfiles
 compose.override.yaml
+SolveTrail-Android/

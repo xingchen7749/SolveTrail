@@ -1,0 +1,47 @@
+.account-page { container-type: inline-size; max-width: 1160px; margin-inline: auto; }
+.account-heading, .account-identity { display: flex; align-items: center; gap: .85rem; }
+.account-heading { justify-content: space-between; margin-bottom: 1.5rem; }
+.account-heading h2, .account-identity h2 { margin: 0; }
+.account-count { border: 1px solid var(--line); background: var(--card); border-radius: 2rem; padding: .45rem .85rem; font-size: .85rem; }
+.account-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.45rem; align-items: stretch; }
+.account-group { display: flex; flex-direction: column; min-width: 0; padding: clamp(1rem, 2cqw, 1.65rem); border: 1px solid var(--line); border-radius: 15px; background: var(--card); }
+.account-identity > div { min-width: 0; overflow-wrap: anywhere; }
+.account-identity h2 { font-size: 1.17rem; }
+.account-identity small { display: block; margin-top: .25rem; }
+.account-identity .pill { margin-left: auto; }
+.account-initials { flex: none; display: grid; place-items: center; width: 3.4rem; height: 3.4rem; border-radius: 1rem; background: var(--hover); color: var(--ink); font-weight: 800; }
+.account-metrics { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: .65rem; background: var(--paper); border-radius: 10px; padding: 1.05rem; margin: 1.3rem 0 .85rem; }
+.account-metrics dt, .account-entry label { color: var(--muted); font-size: .8rem; }
+.account-metrics dd { margin: .6rem 0 0; font-size: clamp(1.3rem, 2.2cqw, 1.8rem); font-weight: 700; font-variant-numeric: tabular-nums; }
+.account-extra, .account-history { padding: .75rem .95rem; border-radius: 9px; background: var(--paper); margin: 0 0 .8rem; font-size: .85rem; }
+.account-extra { color: var(--ink); }
+.account-extra strong { margin-right: 1rem; }
+.account-history summary { cursor: pointer; }
+.account-history summary span { float: right; color: var(--muted); }
+.account-history ol { list-style: none; margin: .55rem 0 0; padding: 0; }
+.account-history li { display: flex; justify-content: space-between; gap: .7rem; padding: .45rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.platform-account .sync-actions { justify-content: space-between; margin-top: .9rem; }
+.platform-account + .platform-account { border-top: 1px solid var(--line); padding-top: 1.2rem; margin-top: 1.2rem; }
+.account-tools { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin-top: auto; padding-top: 1.15rem; }
+.account-guide-toggle { color: var(--muted); font-size: .82rem; }
+.account-guide { margin: .6rem 0 0; font-size: .85rem; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
+.account-list { display: grid; gap: .45rem; margin-top: 1.15rem; }
+.account-row { display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .55rem .65rem; border: 1px solid var(--line); border-radius: 9px; background: var(--paper); }
+.account-row-name { font-weight: 650; overflow-wrap: anywhere; }
+.account-edit-button { min-height: 32px; padding: .25rem .6rem; font-size: .82rem; }
+.account-add-button { display: inline-flex; align-items: center; padding: .55rem .8rem; border-radius: 8px; background: var(--paper); color: var(--ink); font-size: .85rem; font-weight: 650; }
+.account-entry input { min-width: 0; }
+.account-entry .errorlist { margin: .4rem 0 0; padding-left: 1.3rem; }
+@container (max-width: 680px) { .account-grid { grid-template-columns: minmax(0, 1fr); gap: 1rem; } }
+
+.account-dialog, .account-edit-dialog { border: 1px solid var(--line); border-radius: 12px; padding: 1.3rem; width: min(26rem, calc(100vw - 2rem)); background: var(--card); color: var(--ink); }
+.account-dialog::backdrop, .account-edit-dialog::backdrop { background: rgb(0 0 0 / .32); }
+.account-dialog-title { margin: 0 0 .55rem; font-size: 1.05rem; }
+.account-dialog-guide { margin: .6rem 0 .85rem; font-size: .85rem; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
+.account-credentials { min-width: 0; margin: 0; padding: .75rem; border: 1px solid var(--line); border-radius: 8px; }
+.account-credentials legend { padding: 0 .3rem; font-size: .85rem; }
+.account-credentials label { display: block; }
+.account-credentials label + label { margin-top: .6rem; }
+.account-dialog input { width: 100%; margin-top: .35rem; }
+.account-dialog-actions { display: flex; justify-content: flex-end; gap: .55rem; margin-top: 1rem; }
+.account-edit-footer { align-items: center; justify-content: space-between; border-top: 1px solid var(--line); padding-top: .75rem; }

@@ -1,4 +1,9 @@
 {% extends 'training/base.html' %}
+{% load static %}
+{% block section_styles %}<link rel="stylesheet" href="{% static 'training/css/contests.css' %}">{% endblock %}
+{% block page_assets %}
+  <script src="{% static 'training/js/contests.js' %}" defer></script>
+{% endblock %}
 {% block title %}赛事日程 · SolveTrail{% endblock %}
 {% block content %}
 <header class="page-head center-heading"><div><h1>赛事日程</h1><p>北京时间 · UTC+8</p></div></header>

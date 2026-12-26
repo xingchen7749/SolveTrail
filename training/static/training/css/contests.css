@@ -1,0 +1,80 @@
+.center-filters { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1rem; }
+
+.center-filters a[aria-current] { color: var(--deep); background: var(--hover); }
+.center-command, .center-personal { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; margin-bottom: 1rem; }
+.center-command { justify-content: space-between; }
+.center-heading { margin-bottom: .8rem; }
+@media (min-width: 1000px) {
+  .center-overview:has(.center-personal) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1rem; align-items: start; }
+  .center-personal { flex-direction: column; align-items: start; }
+}
+.center-command .center-filters { margin: 0; }
+.center-job-actions { flex-wrap: wrap; }
+.center-browser { margin-bottom: .8rem; }
+.center-browser .filters { margin: 0 0 .75rem; }
+.center-series { padding: .25rem 0; margin-bottom: 0; }
+.center-series a { text-decoration: none; padding: .35rem .7rem; border-radius: 7px; }
+.center-status { border-top: 1px solid var(--line); margin-top: .8rem; padding-top: .7rem; }
+.center-verify summary, .center-status summary { width: fit-content; cursor: pointer; font-weight: 650; color: var(--ink); }
+.center-verify[open] summary { margin-bottom: .8rem; }
+.center-status .sync-sources { columns: 2 17rem; margin-top: .65rem; }
+.center-status li { break-inside: avoid; }
+.center-summary { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr); gap: .7rem; margin: 0 0 .85rem; }
+.center-summary > div { min-width: 0; background: var(--card); border: 1px solid var(--line); padding: .9rem 1rem; border-radius: 10px; }
+.center-summary dt { font-size: .85rem; font-weight: 650; color: var(--muted); }
+.center-summary dd { margin: .35rem 0 0; font-size: 1.65rem; font-weight: 720; line-height: 1.2; }
+.center-summary dd.center-next { font-size: 1rem; overflow-wrap: anywhere; }
+.center-next small { display: block; margin-top: .3rem; }
+.center-day + .center-day { margin-top: 1.4rem; }
+.center-day h2 { margin: 0 0 .55rem; }
+.center-time-group { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .85rem; margin: .8rem 0; }
+.center-lane { min-width: 0; border-left: 2px solid var(--line); padding-left: .8rem; }
+.center-event-time { display: flex; align-items: baseline; gap: .5rem; font-variant-numeric: tabular-nums; }
+.center-event-time > time { font-weight: 750; }
+.center-event, .center-participation { background: var(--surface); border: 1px solid var(--line); border-radius: 9px; padding: .75rem; margin: .4rem 0; }
+.center-event h3 { margin: .35rem 0; font-size: 1.04rem; overflow-wrap: anywhere; }
+.center-event small, .center-participation summary strong { display: block; }
+.center-matrix { padding: 2px; }
+.center-matrix th[scope="row"] { min-width: 12rem; max-width: 25rem; white-space: normal; }
+.center-matrix th small { display: block; margin-top: .22rem; }
+.center-matrix td { vertical-align: top; }
+.center-matrix thead th:not(:first-child) { text-align: center; }
+.center-task { position: relative; display: grid; place-items: center; align-content: center; gap: .28rem; min-width: 3.3rem; min-height: 4.35rem; padding: .48rem .33rem .42rem; text-align: center; text-decoration: none; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); transition: border-color .15s ease, background .15s ease; }
+.center-task:hover { border-color: var(--ink); }
+.center-task:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.center-task strong { font-size: 1.12rem; line-height: 1.05; }
+.center-task small { margin: 0; }
+.center-task .center-rating { font-size: .78rem; font-weight: 700; line-height: 1; color: light-dark(var(--tier, var(--muted)), color-mix(in srgb, var(--tier, var(--muted)) 65%, white)); }
+.center-task[class*="rating-"], .center-task.gold, .center-task.silver, .center-task.bronze, .center-task.iron { border-top: 3px solid var(--tier); }
+.rating-0, .iron { --tier: #707a77; }
+.rating-1, .bronze { --tier: #996d48; }
+.rating-2 { --tier: #378058; }
+.rating-3 { --tier: #318d99; }
+.rating-4 { --tier: #486db4; }
+.rating-5 { --tier: #9158a1; }
+.rating-6, .gold { --tier: #b2822d; }
+.rating-7 { --tier: #b95450; }
+.silver { --tier: #8294a6; }
+.center-task.is-locked { border-style: dashed; background: var(--surface); cursor: default; }
+.center-task.is-locked .center-rating { color: #7b8a82; }
+.center-task.is-locked:hover { border-color: var(--line); }
+.center-task.passed { border-color: #bcd6b7; border-top-color: var(--tier, #bcd6b7); background: light-dark(#eef6e8, #233a2a); color: var(--ink); }
+.center-task.passed:hover { border-color: #8fb08a; border-top-color: var(--tier, #8fb08a); }
+.center-task .center-ac { position: absolute; top: .28rem; right: .34rem; color: var(--green); font-size: .72rem; font-weight: 800; line-height: 1; }
+.center-participation + .center-participation { border-top: 1px solid var(--line); }
+.center-participation summary { cursor: pointer; padding: .7rem 0; overflow-wrap: anywhere; }
+.center-participation summary > span { display: inline-block; margin-left: .5rem; font-size: .85rem; color: var(--muted); }
+.center-participation:not([open]) .when-open, .center-participation[open] .when-closed { display: none; }
+.center-participation-body { padding: .3rem 0 .8rem .9rem; }
+.center-participation-body p { margin-bottom: .5rem; }
+.center-progress-tasks { list-style: none; margin: .5rem 0 0; padding: 0; }
+.center-progress-tasks li { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; padding: .25rem 0; }
+.center-progress-tasks li a { overflow-wrap: anywhere; margin-right: .22rem; }
+@media (max-width: 560px) {
+  .center-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .center-summary > div:last-child { grid-column: 1 / -1; }
+  .center-summary[aria-label="补题进度"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .center-summary[aria-label="补题进度"] > div { grid-column: auto; padding: .7rem; }
+  .center-time-group { grid-template-columns: 1fr; }
+  .center-browser input, .center-browser select, .center-verify input { max-width: 100%; }
+}

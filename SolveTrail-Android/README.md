@@ -1,0 +1,66 @@
+# SolveTrail Android
+
+SolveTrail 以系统 WebView 打开 [SolveTrail](https://train.xingchen7749.xyz)，需要联网。Android 入口是 Kotlin 的 MainActivity。Flutter CLI 和 Gradle 负责编译与打包，Dart 入口仅供构建使用。可以单独检出或复制这个目录，构建时无需网站源码、Django、数据库或服务器配置。
+
+| 项目 | 当前值 |
+| --- | --- |
+| 应用名 / 包名 | SolveTrail / `xyz.xingchen7749.solvetrail` |
+| 版本 | 0.2.0，versionCode 2 |
+| 最低 / 目标 API | 24 / 36 |
+| 默认站点 | `https://train.xingchen7749.xyz` |
+
+## 构建与测试
+
+安装 Flutter 3.50.3（含 Dart 3.14.3）、Android SDK 36、Build Tools 36.0.0、NDK 28.2.13676358。使用 Android Studio 自带的 JBR，设置 `JAVA_HOME` 和 `ANDROID_HOME`，将 Flutter 的 bin 和 SDK 的 platform-tools 加入 PATH。项目使用 Gradle Wrapper 9.5.0。首次构建需要能获取 Pub、Gradle 和 Maven 依赖，缓存齐备后可用 `flutter pub get --offline`。
+
+在包含 `pubspec.yaml` 的 Android 工程根目录用 PowerShell 执行。从网站根目录进入时先运行 `Set-Location SolveTrail-Android`。第一次先执行 Flutter 构建，让它写入本机 SDK 路径和版本信息。
+
+```powershell
+flutter pub get
+flutter analyze --no-pub
+flutter build apk --debug --target-platform android-arm64 --no-pub
+Push-Location android
+try {
+    .\gradlew.bat :app:testDebugUnitTest -Ptarget-platform=android-arm64
+} finally {
+    Pop-Location
+}
+$apk = "build/app/outputs/flutter-apk/app-debug.apk"
+$tools = Join-Path $env:ANDROID_HOME "build-tools/36.0.0"
+& "$tools/apksigner.bat" verify --verbose --print-certs $apk
+& "$tools/aapt.exe" dump badging $apk
+```
+
+Kotlin 测试覆盖站内链接、外链、非法协议和会话格式。构建目标为 ARM64，应用使用系统 WebView，打包时排除 Flutter 引擎、Dart 内核和字体资源。没有原生动态库的 APK 不会显示 `native-code` 行。核对应用名、包名、版本和签名证书的 SHA-256 后，再在已授权的 ARM64 测试机上安装。
+
+```powershell
+adb -d install -r $apk
+adb -d shell am start -n xyz.xingchen7749.solvetrail/.MainActivity
+```
+
+调试包使用本机 Android 调试密钥。覆盖安装需要包名与签名一致、版本号不降低。换电脑时先妥善迁移原签名密钥，核对旧包证书。正式发布需单独配置发布签名。保留的 APK 放在根目录 `artifacts/`，该目录不进入 Git，也不受 `flutter clean` 影响。每次构建都会更新 `build/app/outputs/flutter-apk/app-debug.apk`，归档时使用不同文件名。
+
+自建站点请在构建命令末尾追加 `--dart-define=SOLVETRAIL_HOST=train.example.com`。只填域名，确保手机能打开对应的 HTTPS 登录页。站点配置独立维护。修改版本时同步更新 [pubspec.yaml](pubspec.yaml) 和 [应用 Gradle 配置](android/app/build.gradle.kts)，以 APK 实际清单为准。
+
+## 代码与站点交互
+
+- [MainActivity.kt](android/app/src/main/kotlin/xyz/xingchen7749/solvetrail/MainActivity.kt) 负责 WebView、系统栏、下拉刷新、返回、外链、选图和错误页。[lib/main.dart](lib/main.dart) 是 Flutter 构建入口。
+- [SitePolicy.kt](android/app/src/main/kotlin/xyz/xingchen7749/solvetrail/SitePolicy.kt) 校验网址和会话格式。[SiteSession.kt](android/app/src/main/kotlin/xyz/xingchen7749/solvetrail/SiteSession.kt) 使用 Android Keystore 中的密钥加密保存站点域名和 `sessionid`。应用不保存账号密码或平台凭据。退出或检测到登录失效时清除旧会话。
+- 从 `GET /` 进入站点。登录、注册、头像上传、平台绑定、同步、进度查询和管理操作沿用网页的 Django 会话、CSRF、权限及重定向规则。客户端没有独立 API。页面通过 `signed-out` 标识未登录状态，返回操作使用 `dialog[open]`、`drawer-open` 和 `menu-close`。
+- 仅在应用内加载指定域名的 HTTPS 页面。用户点选第三方网页链接时交给系统打开。证书错误会中止连接，主页面遇到网络异常或 401、403、404、5xx 时提示重试。
+
+## 真机验收
+
+使用独立 HTTPS 样例站点和样例账号。检查登录后冷启动恢复、退出后历史隔离、只读成员、统计、过题筛选、赛程、补题和同步。手动核对以下操作。
+
+1. 页面顶部下拉时重新 GET 当前网址，横向滑动图表不触发刷新。
+2. 系统返回依次处理弹窗、侧栏和网页历史，首页两秒内再按一次退出。
+3. 外链由系统打开，换头像可选择图片或取消。断网后恢复连接，点击重新加载回到首页。
+
+## 持续集成
+
+仓库的 Android 检查在独立的 Linux 作业中运行静态分析、Debug 构建、Kotlin 单元测试和 APK 签名验证。CI 的临时调试密钥只用于验证构建。给已安装的客户端升级时，继续使用原有签名并核对证书。
+
+## 仓库管理
+
+提交 Kotlin 源码、资源、测试、Flutter 配置、`pubspec.lock`、`.metadata` 和完整 Gradle Wrapper。忽略本机 `android/local.properties`、签名密钥、凭据、缓存、构建输出和 APK。移动目录后在新根目录重新运行构建命令，勿复制其他机器的 SDK 路径。

@@ -9,19 +9,17 @@ from django.urls import reverse
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_POST
 
-from ..analytics import record_activity, render_training_page
-from ..archive import get_account, lock_owner
-from ..credentials import (
-    SESSION_FIELDS, credential_fields, encrypt_account_fields, session_cipher,
+from training.credentials import SESSION_FIELDS, credential_fields, encrypt_account_fields, session_cipher
+from training.forms import AccountForm
+from training.models import CatalogJob, Platform, PlatformAccount, Record, SyncJob
+from training.platforms import InputError
+from training.services.analytics import record_activity, render_training_page
+from training.services.archive import get_account, lock_owner
+from training.services.sync import (
+    ACTIVE, RATING_READERS, REQUIRED_SESSION_PLATFORMS, SOURCE_LABELS, SYNC_PLATFORMS, enqueue,
+    sync_available, uses_leetcode_public_feed, visible_job, with_latest_job,
 )
-from ..forms import AccountForm
-from ..models import CatalogJob, Platform, PlatformAccount, Record, SyncJob
 from .common import training_view
-from ..platforms import InputError
-from ..sync import (
-    ACTIVE, RATING_READERS, REQUIRED_SESSION_PLATFORMS, SOURCE_LABELS, SYNC_PLATFORMS, enqueue, sync_available, uses_leetcode_public_feed,
-    visible_job,
-)
 
 
 PLATFORM_INITIALS = {
@@ -72,31 +70,27 @@ def sync_sources(job):
     ] if job else []
 
 
-def account_rows(owner, *, sync_only=False):
-    accounts = PlatformAccount.objects.filter(owner=owner)
-    if sync_only:
-        accounts = accounts.filter(platform__in=SYNC_PLATFORMS)
+def sync_accounts(owner, *, for_display=False):
+    accounts = PlatformAccount.objects.filter(owner=owner, platform__in=SYNC_PLATFORMS)
+    if for_display:
+        accounts = with_latest_job(accounts)
     else:
-        accounts = accounts.select_related("rating").annotate(record_count=Count("record"))
+        accounts = accounts.select_related("owner")
+    order = {value: i for i, value in enumerate(Platform.values)}
+    return sorted(accounts, key=lambda a: (order[a.platform], a.handle.casefold(), a.pk))
+
+
+def account_rows(accounts):
     rows = []
-    key_available = session_cipher() is not None
     for account in accounts:
-        can_sync = account.platform in SYNC_PLATFORMS
-        fields = SESSION_FIELDS.get(account.platform)
-        job = visible_job(account) if can_sync else None
+        job = visible_job(account) if account.platform in SYNC_PLATFORMS else None
         rows.append({
             "account": account, "job": job, "sources": sync_sources(job),
-            "can_sync": can_sync, "session_fields": fields, "key_available": key_available,
+            "session_fields": SESSION_FIELDS.get(account.platform),
             "session_saved": bool(account.encrypted_session),
             "recent_ac_only": uses_leetcode_public_feed(account),
             "api_saved": bool(account.encrypted_api_credentials), "sync_available": sync_available(account),
         })
-    if sync_only:
-        platform_order = {value: index for index, (value, _) in enumerate(Platform.choices)}
-        rows.sort(key=lambda item: (
-            platform_order.get(item["account"].platform, len(platform_order)),
-            item["account"].handle.casefold(), item["account"].pk,
-        ))
     return rows
 
 
@@ -138,7 +132,8 @@ def accounts(request):
             "accounts": [], "form": form if form.is_bound and form.data.get("platform") == platform else None,
         }
     counts = dict(solved_counts(request.training_owner))
-    rows = account_rows(request.training_owner)
+    accounts = PlatformAccount.objects.filter(owner=request.training_owner).select_related("rating")
+    rows = account_rows(with_latest_job(accounts.annotate(record_count=Count("record"))))
     manage_pk = request.GET.get("manage")
     for item in rows:
         account = item["account"]
@@ -202,14 +197,14 @@ def start_sync(request, pk):
 @training_view
 @require_POST
 def start_all_sync(request):
-    rows = account_rows(request.training_owner, sync_only=True)
+    accounts = sync_accounts(request.training_owner)
     started = reused = 0
     errors = []
-    for item in rows:
+    for account in accounts:
         try:
-            _, created = enqueue(item["account"])
+            _, created = enqueue(account)
         except InputError as error:
-            errors.append({"account": str(item["account"]), "error": str(error)})
+            errors.append({"account": str(account), "error": str(error)})
         else:
             if created:
                 started += 1
@@ -217,7 +212,7 @@ def start_all_sync(request):
                 reused += 1
     if started:
         record_activity(request.user, feature="start-all-sync")
-    if not rows:
+    if not accounts:
         message = "尚无可同步的平台账号。"
     elif started:
         message = f"已发起 {started} 个账号的同步。"

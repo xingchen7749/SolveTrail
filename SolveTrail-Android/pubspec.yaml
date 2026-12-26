@@ -1,0 +1,13 @@
+name: solvetrail
+description: "SolveTrail 个人算法训练客户端"
+publish_to: 'none'
+version: 0.2.0+2
+
+environment:
+  sdk: ^3.14.3
+
+dependencies:
+  flutter:
+    sdk: flutter
+dev_dependencies:
+  flutter_lints: ^6.0.0

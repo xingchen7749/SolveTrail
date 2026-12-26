@@ -1,4 +1,9 @@
 {% extends 'training/base.html' %}
+{% load static %}
+{% block page_assets %}
+  <link rel="stylesheet" href="{% static 'training/css/records.css' %}">
+  <script src="{% static 'training/js/submissions.js' %}" defer></script>
+{% endblock %}
 {% block title %}{{ problem }} · SolveTrail{% endblock %}
 {% block content %}
 <a class="back" href="{% url 'records' %}">← 返回过题记录</a>

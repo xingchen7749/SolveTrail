@@ -6,16 +6,19 @@ from django.http import Http404, QueryDict
 from django.shortcuts import get_object_or_404, redirect
 from django.utils import timezone
 
-from ..analytics import render_training_page
-from ..activity import DEFAULT_PERIOD, ONE_DAY, PERIODS, activity_date, activity_heatmap, local_midnight
-from ..archive import VERDICT_LABELS
-from ..contest_sources import contest_url
-from ..models import (
+from training.contests.contest_sources import contest_url
+from training.credentials import session_cipher
+from training.models import (
     CatalogProblem, Contest, ContestParticipation, Platform, PlatformAccount, ProblemMetadata, Record,
 )
-from ..platforms import InputError, from_url, resolve_problem
-from ..sync import RATING_READERS
-from .accounts import account_rows
+from training.platforms import InputError, from_url, resolve_problem
+from training.services.activity import (
+    DEFAULT_PERIOD, ONE_DAY, PERIODS, activity_date, activity_heatmap, local_midnight,
+)
+from training.services.analytics import render_training_page
+from training.services.archive import VERDICT_LABELS
+from training.services.sync import RATING_READERS
+from .accounts import account_rows, sync_accounts
 from .common import is_valid_site_pk, owned_problem, paginate, problem_sources, training_view
 
 
@@ -178,58 +181,40 @@ def dashboard(request):
         return render_training_page(request, "training/day_records.html", day_context)
 
     records = records.annotate(canonical_problem=Coalesce("problem__canonical_id", "problem_id"))
-    solved = records.filter(verdict="AC").annotate(
-        canonical_platform=Coalesce("problem__canonical__platform", "problem__platform"),
-    )
-    counts = dict(solved.order_by().values("canonical_platform").annotate(
-        count=Count("canonical_problem", distinct=True),
-    ).values_list("canonical_platform", "count"))
-    bound_platforms = set(
-        PlatformAccount.objects.filter(owner=request.training_owner).values_list("platform", flat=True)
-    )
-    platform_rows = {
-        row["problem__platform"]: row
-        for row in records.filter(problem__platform__in=bound_platforms).values("problem__platform").annotate(
-            submissions=Count("pk"),
-            accepted=Count("pk", filter=Q(verdict="AC")),
-            solved=Count("canonical_problem", distinct=True, filter=Q(verdict="AC")),
-        )
+    accounts = sync_accounts(request.training_owner, for_display=True)
+    bound_platforms = {account.platform for account in accounts}
+    accepted = Q(verdict="AC")
+    metrics = {
+        "submissions": Count("pk"),
+        "accepted": Count("pk", filter=accepted),
+        "solved": Count("canonical_problem", distinct=True, filter=accepted),
     }
-    platform_stats = []
-    for platform, label in Platform.choices:
-        if platform not in bound_platforms:
-            continue
-        row = platform_rows.get(platform)
-        submissions = row["submissions"] if row else 0
-        accepted = row["accepted"] if row else 0
-        platform_stats.append({
-            "platform": platform,
-            "label": label,
-            "submissions": submissions,
-            "accepted": accepted,
-            "solved": row["solved"] if row else 0,
-            "ratio": f"{accepted * 100 / submissions:.1f}%" if submissions else "0.0%",
-        })
-    total = sum(counts.values())
-    record_total = records.count()
-    accepted_total = solved.count()
-    total_stats = {
-        "label": request.training_owner.get_username(),
-        "submissions": record_total,
-        "accepted": accepted_total,
-        "solved": total,
-        "ratio": f"{accepted_total * 100 / record_total:.1f}%" if record_total else "0.0%",
-        "is_total": True,
-    }
+    # Count across all records, including historical submissions without a bound account.
+    totals = records.aggregate(**metrics)
+    grouped = records.filter(problem__platform__in=bound_platforms).values("problem__platform")
+    by_platform = {row["problem__platform"]: row for row in grouped.annotate(**metrics)}
+
+    def stats(label, values, **extra):
+        submissions = values.get("submissions", 0)
+        passed = values.get("accepted", 0)
+        return {
+            "label": label, "submissions": submissions, "accepted": passed,
+            "solved": values.get("solved", 0),
+            "ratio": f"{passed * 100 / submissions:.1f}%" if submissions else "0.0%",
+            **extra,
+        }
+
     return render_training_page(request, "training/dashboard.html", {
         **day_context,
-        "total": total,
-        "record_total": record_total,
-        "total_stats": total_stats,
-        "platform_stats": platform_stats,
+        "total_stats": stats(request.training_owner.get_username(), totals, is_total=True),
+        "platform_stats": [
+            stats(label, by_platform.get(platform, {}), platform=platform)
+            for platform, label in Platform.choices if platform in bound_platforms
+        ],
         "heatmap": activity_heatmap(records, today, tz, selected_period, day),
         "rating_series": dashboard_ratings(request.training_owner),
-        "accounts": account_rows(request.training_owner, sync_only=True),
+        "accounts": account_rows(accounts),
+        "key_available": session_cipher() is not None,
     })
 
 

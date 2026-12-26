@@ -1,0 +1,31 @@
+.profile-settings { display: grid; gap: 1rem; max-width: 760px; margin-inline: auto; }
+.profile-settings .form-stack { grid-template-columns: minmax(0, 1fr); }
+.profile-settings h2 { margin-top: 0; }
+.profile-settings .avatar { width: 64px; height: 64px; font-size: 1.5rem; }
+.profile-settings .helptext { font-size: .875rem; color: var(--muted); }
+.avatar-editor { display: grid; gap: .65rem; max-width: 28rem; }
+.avatar-editor[hidden], .avatar-preview[hidden] { display: none; }
+.avatar-preview canvas { display: block; width: min(100%, 256px); height: auto; border-radius: 50%;
+  background: var(--hover); touch-action: none; cursor: grab; }
+.avatar-preview canvas:active { cursor: grabbing; }
+.avatar-editor input[type="range"] { display: block; width: 100%; padding: 0; accent-color: var(--green); }
+.appearance { max-width: 760px; margin-inline: auto; }
+.appearance > p { color: var(--muted); }
+.appearance h2 { margin-top: 2.5rem; }
+.appearance fieldset { margin: 1.5rem 0; border: 0; padding: 0; min-width: 0; }
+.appearance legend, .appearance-row > label { font-weight: 650; }
+.appearance-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .65rem; padding: .9rem 0; border-top: 1px solid var(--line); }
+.appearance-row select { width: auto; }
+.mode-cards, .color-entry { display: flex; align-items: center; gap: .5rem; }
+.mode-cards label { position: relative; cursor: pointer; text-align: center; font-size: .82rem; }
+.mode-cards input { position: absolute; width: 1px; height: 1px; min-height: 0; opacity: 0; }
+.mode-preview { display: block; width: 4.2rem; height: 2.65rem; margin-bottom: .25rem; border: 1px solid var(--line); border-radius: 7px; background: linear-gradient(90deg, #ddd 22%, transparent 22%), linear-gradient(#bbb 0 0) 80% 35%/48% 2px no-repeat, linear-gradient(#777 0 0) 80% 60%/48% 2px no-repeat, #fff; }
+.mode-preview.dark { filter: invert(1); }
+.mode-preview.system { background: linear-gradient(90deg, #eee 50%, #252525 50%); }
+.mode-cards input:checked + span { outline: 2px solid var(--green); }
+.mode-cards input:focus-visible + span { outline: 3px dashed var(--green); outline-offset: 3px; }
+.color-entry input[type="text"] { width: 7rem; font-variant-numeric: tabular-nums; }
+.color-entry input[type="color"] { width: 2.6rem; padding: .25rem; cursor: pointer; }
+.appearance-actions { display: flex; align-items: center; gap: .75rem; }
+.appearance-actions .primary { margin-inline-start: auto; }
+.appearance [hidden] { display: none; }

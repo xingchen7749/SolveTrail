@@ -1,5 +1,9 @@
 {% extends "training/settings_base.html" %}
 {% load static %}
+{% block page_assets %}
+  <link rel="stylesheet" href="{% static 'training/css/settings.css' %}">
+  <script src="{% static 'training/js/appearance.js' %}" defer></script>
+{% endblock %}
 {% block title %}外观 · SolveTrail{% endblock %}
 {% block settings_content %}
 <section class="appearance">
@@ -33,5 +37,4 @@
     </div>
   </form>
 </section>
-<script src="{% static 'training/appearance.js' %}" defer></script>
 {% endblock %}
