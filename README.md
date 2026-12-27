@@ -14,6 +14,16 @@ Android 构建号 4 起每天首次打开或返回前台时检查本站版本，
 2. 在训练总览查看 Rating、热力图和平台分布。点选日期查看当日提交，或到「过题记录」搜索题名和题号。
 3. 在赛事中心核验参赛记录，再到「补题 Tracker」查看赛内通过和赛后补题情况。
 
+## 订阅公开比赛日程
+
+Solve 等客户端可匿名请求 `GET /api/v1/contests/`，无需登录或携带 Cookie。默认返回上海今天至第 30 天（含首尾）的公开比赛。启动本地服务后可试用以下命令。
+
+```sh
+curl "http://127.0.0.1:8000/api/v1/contests/?platform=codeforces,atcoder"
+```
+
+接口只读取 Worker 已存的快照。客户端按比赛 ID 更新日程，不能根据缺失推断取消。详见 [Solve 比赛日程 API](docs/solve-contests-api.md)。
+
 ## 本地启动
 
 需要 Docker Desktop（Linux 容器）和 Docker Compose。已有部署请按[升级步骤](docs/deployment.md#已有部署升级)操作。首次使用时复制环境变量模板，为 `DJANGO_SECRET_KEY` 和 `POSTGRES_PASSWORD` 分别设置随机值。

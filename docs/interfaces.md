@@ -230,6 +230,12 @@ Worker 在账号评分资料中保存完整的比赛历史，包含来源时间�
 
 `fetched`、`imported` 和 `skipped` 分别是已读取、新增和跳过的条数。`sources` 展示各来源的状态、新增条数和错误。`next_attempt_at` 和 `finished_at` 有值时为 ISO 8601 时间字符串，其余情况为 `null`。
 
+## 公开比赛日程订阅
+
+`GET /api/v1/contests/` 允许匿名访问，不需要 Token 或 Cookie。只读赛事中心的公开日程快照，不访问第三方、不派发任务。可选参数为上海自然日 `start` 和 `end`（YYYY-MM-DD，默认今天至起日后 30 天，含首尾最多 180 天）、逗号分隔的 `platform` 和单个 `status=upcoming|running|finished`。
+
+成功返回 JSON，包含 `version`、`timezone`、`generated_at`、`start`、`end`、`count`、`sources` 和 `results`。按时间交集一次返回所有匹配场次，来源失败时沿用历史快照。缺失不代表取消。参数错误返回 400，非 GET 返回 405，站点升级维护时返回 503。详见 [Solve 接口字段、错误码及同步建议](solve-contests-api.md)。
+
 ## 赛事中心
 
 - 站内旧比赛题单路径 `/contests/`、`/contests/{pk}/`、`/contests/refresh/` 和 `/contests/{pk}/save/` 返回 404。已入队的旧读取任务由 Worker 继续处理。

@@ -38,6 +38,7 @@ urlpatterns = [
     path("records/", records.records, name="records"),
     path("api/catalog/jobs/<int:pk>/", contest_center.job_status, name="catalog-job-status"),
     path("contest-center/", contest_center.calendar, name="contest-center"),
+    path("api/v1/contests/", contest_center.public_contests, name="public-contests"),
     path("tracker/", contest_center.tracker, name="tracker"),
     path("contest-center/actions/", contest_center.action, name="contest-center-action"),
     path("api/contest-center/status/", contest_center.status, name="contest-center-status"),

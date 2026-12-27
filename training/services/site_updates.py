@@ -6,7 +6,7 @@ import re
 import time
 import uuid
 
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 
 DEFAULT = {"mode": "auto", "time": "04:00"}
 
@@ -73,5 +73,7 @@ class UpdateMaintenance:
 
     def __call__(self, request):
         if self.root and (self.root / "maintenance").exists() and request.path != "/site-health/":
+            if request.path == "/api/v1/contests/":
+                return JsonResponse({"error": {"code": "maintenance", "message": "网站升级中，请稍后重试"}}, status=503)
             return HttpResponse("网站升级中，请稍后刷新。", status=503)
         return self.get_response(request)

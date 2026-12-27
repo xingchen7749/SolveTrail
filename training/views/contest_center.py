@@ -1,5 +1,6 @@
 from collections import defaultdict
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time, timedelta
+import re
 from urllib.parse import urlencode
 
 from django.contrib import messages
@@ -8,6 +9,7 @@ from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils import timezone
+from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
 from training.contests import calendar_sources, catalog, contest_center, contest_progress, tracker_sources
@@ -43,21 +45,105 @@ def search_matches(query, *strings):
                for term in normalize("NFKC", query).casefold().split())
 
 
-def event_list(now):
-    sources = ContestCenterSource.objects.filter(kind=contest_center.CALENDAR)
-    events = []
+def snapshot_events(sources, now):
     current = int(now.timestamp())
     for row in sources:
         for raw in row.items:
             start, end = raw["start"], raw["end"]
-            if end < current - 7 * 86400 or start > current + 90 * 86400:
-                continue
             phase = "upcoming" if current < start else "running" if current < end else "finished"
-            events.append({**raw, "platform": row.platform, "platform_name": Platform(row.platform).label,
-                           "start_local": timestamp_in_shanghai(start), "end_local": timestamp_in_shanghai(end),
-                           "phase": phase, "duration": duration_label(end - start),
-                           "countdown": duration_label((start if phase == "upcoming" else end) - current)})
+            yield {**raw, "platform": row.platform, "platform_name": Platform(row.platform).label,
+                   "start_local": timestamp_in_shanghai(start), "end_local": timestamp_in_shanghai(end),
+                   "phase": phase}
+
+
+def event_list(now):
+    sources = ContestCenterSource.objects.filter(kind=contest_center.CALENDAR)
+    events = []
+    current = int(now.timestamp())
+    for item in snapshot_events(sources, now):
+        start, end = item["start"], item["end"]
+        if end < current - 7 * 86400 or start > current + 90 * 86400:
+            continue
+        item["duration"] = duration_label(end - start)
+        item["countdown"] = duration_label((start if item["phase"] == "upcoming" else end) - current)
+        events.append(item)
     return sorted(events, key=lambda item: (item["start"], item["platform"], item["key"]))
+
+
+def contest_api_error(code, message, status=400):
+    return JsonResponse({"error": {"code": code, "message": message}}, status=status)
+
+
+def query_date(value):
+    if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        raise ValueError
+    return date.fromisoformat(value)
+
+
+@csrf_exempt  # Reject every unsafe method with JSON 405 before any data access.
+def public_contests(request):
+    if request.method != "GET":
+        response = contest_api_error("method_not_allowed", "仅支持 GET 请求", 405)
+        response["Allow"] = "GET"
+        return response
+
+    params = request.GET
+    if any(key not in {"start", "end", "platform", "status"} or len(values) != 1
+           for key, values in params.lists()):
+        return contest_api_error("invalid_parameter", "存在未知或重复的查询参数")
+    zone = contest_center.SHANGHAI
+    now = timezone.now().astimezone(zone)
+    try:
+        start = query_date(params["start"]) if "start" in params else now.date()
+        end = query_date(params["end"]) if "end" in params else start + timedelta(days=30)
+    except (ValueError, OverflowError):
+        return contest_api_error("invalid_date", "请使用 YYYY-MM-DD 格式的有效日期")
+    if end < start:
+        return contest_api_error("invalid_date_range", "结束日期不能早于开始日期")
+    if (end - start).days >= 180:
+        return contest_api_error("date_range_too_large", "最多查询 180 个自然日")
+
+    platforms = calendar_sources.PLATFORMS
+    if "platform" in params:
+        selected = {value.strip() for value in params["platform"].split(",")}
+        if not selected.issubset(platforms):
+            return contest_api_error("invalid_platform", "比赛平台为空或不受支持")
+        platforms = [p for p in platforms if p in selected]
+    status = params.get("status")
+    if status is not None and status not in {"upcoming", "running", "finished"}:
+        return contest_api_error("invalid_status", "比赛状态须为 upcoming、running 或 finished")
+
+    rows = ContestCenterSource.objects.filter(kind=contest_center.CALENDAR, platform__in=platforms)
+    snapshots = {row.platform: row for row in rows if row.updated_at}
+    sources = []
+    for platform in platforms:
+        row = snapshots.get(platform)
+        sources.append({
+            "platform": platform, "name": platform.label,
+            "updated_at": row.updated_at.astimezone(zone).isoformat() if row else None,
+            "state": "unavailable" if not row else "stale" if row.error else "ok",
+        })
+
+    lower = datetime.combine(start, time.min, zone)
+    results = []
+    for item in snapshot_events(snapshots.values(), now):
+        if item["end_local"] <= lower or item["start_local"].date() > end:
+            continue
+        if status and item["phase"] != status:
+            continue
+        platform, key = item["platform"], item["key"]
+        results.append({
+            "id": f"{platform}:{key}", "platform": platform, "platform_name": item["platform_name"],
+            "contest_key": key, "title": item["title"], "url": contest_url(platform, key),
+            "start_time": item["start_local"].isoformat(), "end_time": item["end_local"].isoformat(),
+            "duration_seconds": item["end"] - item["start"], "status": item["phase"],
+        })
+    results.sort(key=lambda item: (item["start_time"], item["id"]))
+    return JsonResponse({
+        "version": 1, "timezone": zone.key, "generated_at": now.isoformat(),
+        "start": start.isoformat(), "end": end.isoformat(), "count": len(results),
+        "sources": sources, "results": results,
+    })
 
 
 def calendar_context(request):

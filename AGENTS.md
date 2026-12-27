@@ -22,6 +22,8 @@ SolveTrail 是独立开发的个人算法训练网站，帮助使用者同步多
 
 ## 接口约定
 
+- [公开比赛日程订阅](docs/solve-contests-api.md) 由 `training.views.contest_center.public_contests` 提供。匿名 GET 只读公开日程快照，保持 v1 字段和平台比赛 ID 稳定，不混入私人参赛信息或派发任务。
+
 - 网页优先使用 Django 模板和表单。触发同步通过启用 CSRF 保护的 POST。服务端校验当前用户对数据的访问权限。
 - 同步进度通过登录后可访问的只读 JSON 接口返回。Codeforces 的公开请求由后台执行并遵守官方限流。参考 [Codeforces user.status](https://codeforces.com/apiHelp/methods#user.status) 和 [API 调用说明](https://codeforces.com/apiHelp)。
 - 平台请求和站内同步路由的路径、参数与凭据要求见[接口清单](docs/interfaces.md)。
