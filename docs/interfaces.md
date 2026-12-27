@@ -4,6 +4,8 @@
 
 账号填写、密钥配置和错误处理见[平台同步与凭据](platforms.md)。请求在 Web、Worker 和数据库之间的处理流程见[项目架构](architecture.md)。
 
+Android 更新仅使用本站公开的 GET /downloads/latest.json 和 GET /downloads/SolveTrail.apk。手动入口与清单字段见[客户端检查更新](../SolveTrail-Android/README.md#检查更新)。
+
 ## 外部平台请求
 
 表中端点均使用 HTTPS。`{uid}` 是平台的数字用户 ID。适配器链接指向组装请求和解析响应的代码。

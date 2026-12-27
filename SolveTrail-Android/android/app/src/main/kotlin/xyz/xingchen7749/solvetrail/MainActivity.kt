@@ -28,6 +28,7 @@ import xyz.xingchen7749.solvetrail.SitePolicy.Route
 
 class MainActivity : ComponentActivity() {
     private val site = SitePolicy(BuildConfig.SITE_HOST)
+    private val updates = AppUpdates(this, site)
     private lateinit var web: WebView
     private lateinit var session: SiteSession
     private lateinit var refresh: SwipeRefreshLayout
@@ -102,10 +103,16 @@ class MainActivity : ComponentActivity() {
         web.loadUrl(site.home)
     }
 
+    override fun onResume() {
+        super.onResume()
+        updates.resume()
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun configureBrowser() {
         WebView.setWebContentsDebuggingEnabled(false)
         web.settings.apply {
+            userAgentString = "$userAgentString SolveTrailAndroid/${BuildConfig.VERSION_CODE}"
             javaScriptEnabled = true
             domStorageEnabled = true
             allowFileAccess = false
@@ -147,6 +154,12 @@ class MainActivity : ComponentActivity() {
 
     private inner class Navigation : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            if (site.route(view.url.orEmpty()) == Route.SITE &&
+                site.isUpdateCheck(request.url.toString(), request.isForMainFrame, request.hasGesture(),
+                    request.isRedirect, request.method)) {
+                updates.check(manual = true)
+                return true
+            }
             val route = site.route(request.url.toString())
             if (route == Route.SITE) return false
             if (route == Route.BROWSER && request.isForMainFrame && request.hasGesture() && !request.isRedirect &&
@@ -283,6 +296,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        updates.close()
         upload?.onReceiveValue(null)
         refresh.removeView(web)
         web.destroy()

@@ -48,4 +48,4 @@ docker compose up --build -d
 docker compose exec web python manage.py test
 ```
 
-Android 正式安装包见 [GitHub Releases](https://github.com/xingchen7749/SolveTrail/releases)，[独立发布说明](SolveTrail-Android/README.md#正式发布)包含签名验证和升级步骤。
+Android 构建号 4 起支持每日检查和「设置 → 个人账号 → 检查更新」。老版本请先从[下载页](https://train.xingchen7749.xyz/download/)升级一次。Android 正式安装包见 [GitHub Releases](https://github.com/xingchen7749/SolveTrail/releases)，[独立发布说明](SolveTrail-Android/README.md#正式发布)包含签名验证和升级步骤。

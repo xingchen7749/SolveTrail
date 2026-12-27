@@ -5,7 +5,7 @@ SolveTrail 以系统 WebView 打开 [SolveTrail](https://train.xingchen7749.xyz)
 | 项目 | 当前值 |
 | --- | --- |
 | 应用名 / 包名 | SolveTrail / `xyz.xingchen7749.solvetrail` |
-| 版本 | `2026.12.27`，versionCode `3` |
+| 版本 | `2026.12.27`，versionCode `4` |
 | 最低 / 目标 API | 24 / 36 |
 | 默认站点 | `https://train.xingchen7749.xyz` |
 
@@ -13,7 +13,7 @@ SolveTrail 以系统 WebView 打开 [SolveTrail](https://train.xingchen7749.xyz)
 
 安卓端按北京时间的发版日期命名，格式为 `年.月.日`，月、日不补零，例如 `2027.1.5`。同一天再次发版时保留日期，每次发版都将 `versionCode` 加一。重新构建同一版本时保持原值。
 
-发版时同步更新 [pubspec.yaml](pubspec.yaml) 的 `version`（如 `2026.12.27+3`）和 [应用 Gradle 配置](android/app/build.gradle.kts) 的 `versionName`、`versionCode`，并核对生成的 APK 清单。
+发版时同步更新 [pubspec.yaml](pubspec.yaml) 的 `version`（如 `2026.12.27+4`）和 [应用 Gradle 配置](android/app/build.gradle.kts) 的 `versionName`、`versionCode`，并核对生成的 APK 清单。
 
 ## 构建与测试
 
@@ -52,8 +52,18 @@ adb -d shell am start -n xyz.xingchen7749.solvetrail/.MainActivity
 
 - [MainActivity.kt](android/app/src/main/kotlin/xyz/xingchen7749/solvetrail/MainActivity.kt) 负责 WebView、系统栏、下拉刷新、返回、外链、选图和错误页。[lib/main.dart](lib/main.dart) 是 Flutter 构建入口。
 - [SitePolicy.kt](android/app/src/main/kotlin/xyz/xingchen7749/solvetrail/SitePolicy.kt) 校验网址和会话格式。[SiteSession.kt](android/app/src/main/kotlin/xyz/xingchen7749/solvetrail/SiteSession.kt) 使用 Android Keystore 中的密钥加密保存站点域名和 `sessionid`。应用不保存账号密码或平台凭据。退出或检测到登录失效时清除旧会话。
-- 从 `GET /` 进入站点。登录、注册、头像上传、平台绑定、同步、进度查询和管理操作沿用网页的 Django 会话、CSRF、权限及重定向规则。客户端没有独立 API。页面通过 `signed-out` 标识未登录状态，返回操作使用 `dialog[open]`、`drawer-open` 和 `menu-close`。
+- 从 `GET /` 进入站点。登录、注册、头像上传、平台绑定、同步、进度查询和管理操作沿用网页的 Django 会话、CSRF、权限及重定向规则。更新检查复用公开下载接口。页面通过 `signed-out` 标识未登录状态，返回操作使用 `dialog[open]`、`drawer-open` 和 `menu-close`。
 - 仅在应用内加载指定域名的 HTTPS 页面。用户点选第三方网页链接时交给系统打开。证书错误会中止连接，主页面遇到网络异常或 401、403、404、5xx 时提示重试。
+
+## 检查更新
+
+从构建号 4 开始，每个北京时间自然日首次打开或返回前台时自动检查一次。也可在「设置 → 个人账号 → 检查更新」随时检查。构建号 3 及以前的版本需先从[网站](https://train.xingchen7749.xyz/download/)手动安装一次新版。正式版可以覆盖安装同签名的旧正式版，调试版不能直接覆盖。
+
+[AppUpdates.kt](android/app/src/main/kotlin/xyz/xingchen7749/solvetrail/AppUpdates.kt) 从当前 HTTPS 站点的 `/downloads/latest.json` 读取 `version_code`、`version`、`size`、`sha256` 和可选的 `notes`，不附带网页会话，不跟随重定向。仅当构建号更大时弹出更新提示。点击「稍后再说」可继续使用。自动检查失败时不弹窗，手动检查会提示结果。
+
+点击「立即更新」后，Android 8 及以上可能要求在系统设置中允许 SolveTrail 安装应用。返回后从同站 `/downloads/SolveTrail.apk` 下载，进度窗口可取消。文件仅保存到应用缓存，最大 128 MiB。客户端核对大小、SHA-256、包名、版本、系统兼容性、非调试标记及与当前应用一致的签名，再通过 FileProvider 临时授权系统安装器读取 APK。安装由用户确认，不会静默安装。
+
+手动入口依赖 WebView 的 `SolveTrailAndroid/<构建号>` 标识。只拦截用户在本站顶层页面点击的 `GET /download/?check=1`。网页不能指定下载源，普通浏览器不显示按钮。
 
 ## 真机验收
 
@@ -62,6 +72,8 @@ adb -d shell am start -n xyz.xingchen7749.solvetrail/.MainActivity
 1. 页面顶部下拉时重新 GET 当前网址，横向滑动图表不触发刷新。
 2. 系统返回依次处理弹窗、侧栏和网页历史，首页两秒内再按一次退出。
 3. 外链由系统打开，换头像可选择图片或取消。断网后恢复连接，点击重新加载回到首页。
+
+4. 核对每日检查、同日手动检查、稍后再说、取消下载、安装权限返回、同签名覆盖安装、版本回退和签名异常拦截。断网时网页仍可重试，退出后会话保持隔离。
 
 ## 持续集成
 

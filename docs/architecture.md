@@ -32,4 +32,4 @@
 
 Android 读取 `signed-out` 清理失效会话，按 `dialog[open]`、`drawer-open` 和 `menu-close` 处理系统返回。修改这些标记时同时检查[客户端交互](../SolveTrail-Android/README.md#代码与站点交互)。
 
-Android 在 android-release 分支通过 [独立工作流](../.github/workflows/android-release.yml) 构建、隔离签名和发布。网站升级器仅跟踪 main。
+Android 在 android-release 分支通过 [独立工作流](../.github/workflows/android-release.yml) 构建、隔离签名和发布。网站代码由升级器跟踪 main。AppUpdates 独立读取站点的版本清单和 APK，校验后交给系统安装器。
