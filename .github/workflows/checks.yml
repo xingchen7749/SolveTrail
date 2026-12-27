@@ -48,7 +48,24 @@ jobs:
       - run: python manage.py test training --noinput
       - run: python -m unittest deploy.test_site_updater -v
 
+  release-tests:
+    if: github.ref == 'refs/heads/android-release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          sparse-checkout: |
+            .github
+            SolveTrail-Android
+      - run: python3 -B .github/test_android_release.py
+      - name: Preview version selection without signing or publishing
+        run: python3 .github/android_release.py
+
   android:
+    if: github.ref != 'refs/heads/android-release'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     defaults:

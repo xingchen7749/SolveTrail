@@ -74,4 +74,4 @@ SolveTrail 是独立开发的个人算法训练网站，帮助使用者同步多
 
 交付前按[测试与验收清单](docs/testing.md)核对受影响的功能，并说明自动测试、浏览器与真机验证分别覆盖了哪些场景。
 
-Android 正式发布仅使用 android-release 分支及 android-* 标签，遵循 [发布说明](SolveTrail-Android/README.md#正式发布)。保持网站 main 不变。
+Android 正式发布由管理员推送客户端改动到 `android-release` 触发。版本、标签及发布说明由工作流生成。不要手动推送发布标签或改动网站 main。遵循[发布说明](SolveTrail-Android/README.md#正式发布)。

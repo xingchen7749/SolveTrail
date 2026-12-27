@@ -8,7 +8,7 @@
 - AppUpdates 处理每日检查、下载校验和系统安装确认。更新只访问当前 HTTPS 站点的固定公开地址，不能使用网页传入的下载源。
 - 保持 HTTPS 同域限制、证书错误拦截、退出清理和跨域会话隔离。不要记录密码、Cookie 或平台凭据。使用样例账号，禁止提交真实数据、签名文件和本机路径。
 - 变更站点交互时核对网页的 signed-out、drawer-open、menu-close 与 dialog[open]。统计、同步、权限与表单校验仍由站点处理。
-- 保持包名和既有签名兼容性。发版时同步更新 pubspec.yaml 与 android/app/build.gradle.kts，检查 APK 实际版本与证书。保留 Wrapper 脚本、JAR、校验值和 pubspec.lock，勿手改自动生成的 local.properties。
+- 保持包名和既有签名兼容性。正式版本由工作流在临时检出中同步写入 pubspec.yaml 与 android/app/build.gradle.kts。保留两个文件中唯一的版本声明，按生成的构建号检查 APK 清单和证书。保留 Wrapper 脚本、JAR、校验值和 pubspec.lock，勿手改自动生成的 local.properties。
 
 ## 验收
 

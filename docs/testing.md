@@ -65,4 +65,4 @@ docker compose exec web python -m unittest deploy.test_site_updater -v
 
 外观偏好归登录用户所有。管理员关联成员期间仍读写管理员自己的外观。全站默认采用原 ChatGPT 风格配色。浅色和深色覆盖值分别保存，跟随系统模式响应设备变化。热力图格子与图例共用当前模式的过题数色阶，清除热力图主色后恢复默认绿色色阶。验收覆盖跨设备读取、账号隔离、无 JavaScript 提交和无效颜色保护。
 
-Android 发版按 [正式发布](../SolveTrail-Android/README.md#正式发布) 核对标签、版本、签名、校验文件、独立安装和覆盖启动。补测每日检查、同日手动检查、取消下载、安装授权及异常包拦截。android-release 分支推送跳过网站作业，安卓标签只运行发布工作流。
+Android 发版按 [正式发布](../SolveTrail-Android/README.md#正式发布) 核对标签、版本、签名、校验文件、独立安装和覆盖启动。补测每日检查、同日手动检查、取消下载、安装授权及异常包拦截。在仓库根目录执行 `python -B .github/test_android_release.py`，检查跨日与同日编号、临时版本写入、重复运行、过期提交和说明文档过滤。推送到 `android-release` 跳过网站作业，单独修改文档或工作流只执行版本预览与测试。推送标签不触发签名。验证发布逻辑时用临时仓库和模拟响应，避免创建测试正式版。

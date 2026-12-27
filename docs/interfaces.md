@@ -4,6 +4,8 @@
 
 账号填写、密钥配置和错误处理见[平台同步与凭据](platforms.md)。请求在 Web、Worker 和数据库之间的处理流程见[项目架构](architecture.md)。
 
+Android 自动发版使用 GitHub Actions 内置令牌。发布作业通过 GitHub Git Database API 读取标签引用，创建带注释的标签对象并将引用指向该对象，使用 GitHub CLI 上传 APK 和 SHA-256 文件、发布 Release。仅发布作业授予 `contents: write`。标签指向触发推送的提交，注释记录日期和构建号，冲突时停止。签名作业独立使用 `android-production` 环境。
+
 Android 更新仅使用本站公开的 GET /downloads/latest.json 和 GET /downloads/SolveTrail.apk。手动入口与清单字段见[客户端检查更新](../SolveTrail-Android/README.md#检查更新)。
 
 ## 外部平台请求

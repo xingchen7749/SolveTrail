@@ -32,4 +32,4 @@
 
 Android 读取 `signed-out` 清理失效会话，按 `dialog[open]`、`drawer-open` 和 `menu-close` 处理系统返回。修改这些标记时同时检查[客户端交互](../SolveTrail-Android/README.md#代码与站点交互)。
 
-Android 在 android-release 分支通过 [独立工作流](../.github/workflows/android-release.yml) 构建、隔离签名和发布。网站代码由升级器跟踪 main。AppUpdates 独立读取站点的版本清单和 APK，校验后交给系统安装器。
+管理员推送 Android 应用代码至 `android-release` 时，[独立工作流](../.github/workflows/android-release.yml) 通过[版本脚本](../.github/android_release.py)读取历史标签，在临时目录写入版本并提取提交标题。测试和构建、正式环境签名、创建带注释的标签和发布分别在独立作业执行，只有发布作业可写入仓库。网站代码由升级器跟踪 main。AppUpdates 独立读取站点的版本清单和 APK，校验后交给系统安装器。
