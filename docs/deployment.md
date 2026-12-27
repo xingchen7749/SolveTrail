@@ -15,7 +15,7 @@
 3. 让 Nginx 将 `/download/` 和 `/downloads/` 沿用现有网站反向代理，不要给 `.apk` 或 `.json` 设置额外静态目录或强制缓存。不要公开整个控制目录。无需修改 Compose、开放新端口或配置新的定时任务。
 4. 在「管理员控制台 → 网站升级」点「同步 Android 安装包」，确认状态为「安装包已发布」或「安装包已是最新版」。选择「自动升级」并保存每日时间。以后只需在 GitHub 创建正式 Release，服务器会在下一次定时检查时同步，即使网站主分支没有变化。
 
-正式版标签格式为 `android-年.月.日`，例如 `android-2026.12.27`。同一条 Release 需要上传 `SolveTrail-2026.12.27.apk` 和 `SolveTrail-2026.12.27.apk.sha256`。校验文件为 SHA-256 小写摘要、两个空格、APK 文件名。使用包名 `xyz.xingchen7749.solvetrail`、现有正式签名和与标签一致的 versionName，新包须递增 versionCode。手机访问的站点由打包时的域名决定。部署其他域名时先核对客户端构建配置。
+正式版标签格式为 `android-年.月.日`，同日再次发布从 `-2` 开始追加序号。例如 `android-2026.12.27-2` 的 Release 需包含 `SolveTrail-2026.12.27-2.apk` 和 `SolveTrail-2026.12.27-2.apk.sha256`。校验文件为 SHA-256 小写摘要、两个空格、APK 文件名。使用包名 `xyz.xingchen7749.solvetrail` 和现有正式签名，versionName 只含日期（如 `2026.12.27`），每次发布均须递增 versionCode。首次使用带序号的标签前，按步骤 2 备份并更新宿主机脚本。部署其他域名时先核对客户端构建配置。
 
 在浏览器访问本站 `/download/`，核对版本、大小和最低系统要求。下载后用 PowerShell 的 `Get-FileHash .\SolveTrail.apk -Algorithm SHA256` 或 Linux 的 `sha256sum SolveTrail.apk` 与 `/downloads/latest.json` 核对。出现「暂不可用」时先查升级面板中的安装包状态，以及服务的 PATH、GitHub 连接和控制目录权限。
 

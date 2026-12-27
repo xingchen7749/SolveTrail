@@ -118,6 +118,32 @@ class ScheduleTests(unittest.TestCase):
                         sync.assert_called_once_with(apply=mode == "auto")
                     upgrade.assert_not_called()
 
+    def test_same_day_release_keeps_manifest_version_and_uses_suffixed_assets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            host = updater.Host(Path(tmp))
+            folder = host.control / "android"
+            folder.mkdir(parents=True)
+            host.state = {}
+            updater.write(folder / "latest.json", {"version": "2026.12.27", "version_code": 3})
+            blob = b"next build"
+            digest = updater.hashlib.sha256(blob).hexdigest()
+            name = "SolveTrail-2026.12.27-2.apk"
+            release = dict(tag_name="android-2026.12.27-2", draft=False, prerelease=False,
+                           published_at="2026-12-27T06:09:00Z",
+                           assets=[dict(name=name, size=len(blob), digest="sha256:" + digest, state="uploaded"),
+                                   dict(name=name + ".sha256", state="uploaded")])
+            replies = [BytesIO(updater.json.dumps([release]).encode()),
+                       BytesIO(f"{digest}  {name}".encode()), BytesIO(blob)]
+            with patch.object(updater, "urlopen", side_effect=replies) as get, \
+                    patch.object(updater, "verify_android", return_value=(4, "7.0")) as verify:
+                host.sync_android(True)
+                self.assertTrue(get.call_args.args[0].endswith("/android-2026.12.27-2/" + name))
+                self.assertEqual(verify.call_args.args[1], "2026.12.27")
+            manifest = updater.read(folder / "latest.json")
+            self.assertEqual(manifest["version_code"], 4)
+            self.assertEqual(manifest["version"], "2026.12.27")
+            self.assertEqual(host.state["android"]["current"], "2026.12.27-2")
+
     def test_android_stable_only_verified_and_published_once(self):
         with tempfile.TemporaryDirectory() as tmp:
             host = updater.Host(Path(tmp))

@@ -22,5 +22,12 @@
     <h2>密码</h2>
     <a class="button" href="{% url 'profile-password' %}">修改密码</a>
   </section>
+  {% if app_build %}
+    <section class="panel">
+      <h2>Android 客户端</h2>
+      <p class="muted">当前构建号 {{ app_build }}</p>
+      <a class="button" href="{% url 'download' %}?check=1">检查更新</a>
+    </section>
+  {% endif %}
 </div>
 {% endblock %}

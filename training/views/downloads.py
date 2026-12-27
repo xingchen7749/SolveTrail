@@ -18,6 +18,9 @@ from training.services.site_updates import directory
 
 def download_context(request):
     agent = request.headers.get("User-Agent", "").lower()
+    client = re.search(r"\bsolvetrailandroid/([0-9]{1,10})\b", agent)
+    if client and int(client[1]) >= 4:
+        return {"download_device": "webview", "app_build": client[1]}
     if "micromessenger" in agent:
         device = "wechat"
     elif any(name in agent for name in ("iphone", "ipad", "ipod")):

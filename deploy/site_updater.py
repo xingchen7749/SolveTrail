@@ -71,12 +71,12 @@ def android_release():
     with urlopen(request, timeout=25) as response:
         releases = json.load(response)
     candidates = [r for r in releases if not r["draft"] and not r["prerelease"]
-                  and re.fullmatch(r"android-[0-9]{4}\.[0-9]{1,2}\.[0-9]{1,2}", r["tag_name"])]
+                  and re.fullmatch(r"android-[0-9]{4}\.[0-9]{1,2}\.[0-9]{1,2}(?:-(?:[2-9]|[1-9][0-9]+))?", r["tag_name"])]
     if not candidates:
         raise Stopped("未找到 Android 正式版。")
     release = max(candidates, key=lambda r: r["published_at"])
-    version = release["tag_name"].removeprefix("android-")
-    filename = f"SolveTrail-{version}.apk"
+    label = release["tag_name"].removeprefix("android-")
+    filename = f"SolveTrail-{label}.apk"
     assets = {a["name"]: a for a in release["assets"] if a["state"] == "uploaded"}
     if filename not in assets or filename + ".sha256" not in assets:
         raise Stopped("正式版缺少 APK 或校验文件。")
@@ -86,14 +86,14 @@ def android_release():
         raise Stopped("GitHub 安装包摘要或大小无效。")
     date = datetime.strptime(release["published_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
     notes = (release.get("body") or "").split("APK SHA-256")[0].replace("**", "").strip()
-    return dict(version=version, size=asset["size"], sha256=digest[7:], notes=notes[:1000],
+    return dict(version=label.split("-")[0], label=label, size=asset["size"], sha256=digest[7:], notes=notes[:1000],
                 date=date.astimezone(BEIJING).date().isoformat())
 
 
 def fetch_android(target, release):
-    version = release["version"]
-    filename = f"SolveTrail-{version}.apk"
-    url = f"https://github.com/xingchen7749/SolveTrail/releases/download/android-{version}/{filename}"
+    label = release["label"]
+    filename = f"SolveTrail-{label}.apk"
+    url = f"https://github.com/xingchen7749/SolveTrail/releases/download/android-{label}/{filename}"
     with urlopen(url + ".sha256", timeout=25) as response:
         if response.read(512).decode("ascii").split() != [release["sha256"], filename]:
             raise Stopped("GitHub 校验文件与安装包摘要不一致。")
@@ -373,9 +373,9 @@ class Host:
         self.publish(android=dict(status, message="正在检查 GitHub 正式版。"))
         try:
             current = read(manifest) if manifest.exists() else {}
-            status["current"] = current.get("version", "")
+            status["current"] = current.get("label", current.get("version", ""))
             release = android_release()
-            status["latest"] = release["version"]
+            status["latest"] = release["label"]
             apk = folder / (release["sha256"] + ".apk")
             if (current.get("sha256") == release["sha256"] and apk.is_file()
                     and file_digest(apk) == release["sha256"]):
@@ -383,7 +383,7 @@ class Host:
             elif apply:
                 self.publish(android=dict(status, message="正在下载并验证安装包。"))
                 self.publish_android(release, current)
-                status.update(current=release["version"], message="安装包已发布。")
+                status.update(current=release["label"], message="安装包已发布。")
             else:
                 status["message"] = "有待同步的 Android 安装包。"
         except Stopped as error:

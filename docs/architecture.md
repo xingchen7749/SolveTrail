@@ -37,3 +37,5 @@
 公共入口是 [base.html](../training/templates/training/base.html)。`base.css` 定义主题和基础排版，`navigation.css` 与 `navigation.js` 只在登录后加载。分区样式通过 `section_styles` 在公共组件之前引入，页面专用资源通过 `page_assets` 引入。记录表格拖动由 `submissions.js` 处理，总览和平台账号页共享 `sync.js`。
 
 Android 读取 `signed-out` 清理失效会话，按 `dialog[open]`、`drawer-open` 和 `menu-close` 处理系统返回。修改这些标记时同时检查[客户端交互](../SolveTrail-Android/README.md#代码与站点交互)。
+
+构建号 4 起，Android 原生更新模块独立于 WebView 会话，负责按日检查和响应设置页的检查入口。只读取本站固定清单和 APK，按构建号判断新旧，校验文件、包信息及签名后交给系统安装器。网页没有直接调用安装的权限。

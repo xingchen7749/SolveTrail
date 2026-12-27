@@ -86,6 +86,17 @@ class PageAssetTests(TestCase):
         self.assertNotContains(page, "获取 APP")
         self.assertContains(page, 'id="menu-close"')
 
+    def test_update_link_only_for_capable_android_clients(self):
+        url = reverse("profile")
+        self.assertEqual(self.client.get(url, HTTP_USER_AGENT="SolveTrailAndroid/4").status_code, 302)
+        self.client.force_login(get_user_model().objects.create_user("appuser"))
+        for agent in ("Mozilla/5.0", "Android; wv)", "SolveTrailAndroid/3"):
+            self.assertNotContains(self.client.get(url, HTTP_USER_AGENT=agent), "检查更新")
+        page = self.client.get(url, HTTP_USER_AGENT="Mozilla/5.0 (Linux; Android 14; wv) SolveTrailAndroid/4")
+        self.assertContains(page, 'href="/download/?check=1">检查更新')
+        self.assertContains(page, "当前构建号 4")
+        self.assertNotContains(page, "获取 APP")
+
     def test_download_qr_uses_https_origin_without_query_or_session(self):
         with patch("training.views.downloads._qr_png", return_value=b"png") as qr:
             with self.settings(ALLOWED_HOSTS=["train.example.com"], SECURE_PROXY_SSL_HEADER=("HTTP_X_FORWARDED_PROTO", "https")):

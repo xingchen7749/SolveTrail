@@ -19,13 +19,13 @@
         fetch(apk.href, { method: "HEAD", cache: "no-store" }),
       ]);
       if (!response.ok || !file.ok) throw new Error();
-      const { version, size, android, notes, sha256, date } = await response.json();
+      const { version, label, size, android, notes, sha256, date } = await response.json();
       if (!version || !android || !date || !/^[0-9a-f]{64}$/i.test(sha256) ||
           !Number.isSafeInteger(size) || size <= 0 || Number(file.headers.get("Content-Length")) !== size) {
         throw new Error();
       }
       const fileSize = size < 1048576 ? Math.round(size / 1024) + " KB" : (size / 1048576).toFixed(1) + " MB";
-      info.querySelector("[data-version]").textContent = `v${version} · ${fileSize} · Android ${android}+`;
+      info.querySelector("[data-version]").textContent = `v${label || version} · ${fileSize} · Android ${android}+`;
       if (info.querySelector("[data-hash]")) {
         info.querySelector("[data-notes]").textContent = `${date}　${notes || ""}`;
         info.querySelector("[data-hash]").textContent = sha256;

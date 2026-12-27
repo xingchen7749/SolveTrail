@@ -17,7 +17,11 @@
 
 Nginx 沿用现有网站反向代理。Django 只读访问宿主机控制目录，自动生成的清单另含整数 `version_code`。缺失文件返回 404。启用脚本的下载卡片读取清单并通过 HEAD 核对 APK 的 Content-Length。请求失败、必要信息缺失或大小不符时提示暂不可用。SHA-256 供下载后自行核对。无脚本时提供固定文件链接。
 
-宿主机匿名请求 `GET https://api.github.com/repos/xingchen7749/SolveTrail/releases?per_page=100`，筛选最近发布的非草稿、非预发布 `android-年.月.日`。同步时从 `https://github.com/xingchen7749/SolveTrail/releases/download/android-{version}/` 获取 `SolveTrail-{version}.apk.sha256` 和同名 APK。要求 GitHub 提供 SHA-256，APK 上限 128 MiB。网络、限流、格式或校验错误均保留已发布版本。
+新版脚本生成的清单另含字符串 `label`（如 `2026.12.27-2`），缺省时页面展示 `version`。Android 构建号 4 起每日首次进入前台及手动检查时匿名 GET 本站 HTTPS 清单，按 `version_code` 比较版本。用户同意后从固定地址获取 APK。两次请求均不跟随重定向。
+
+设置页识别 User-Agent 中的 `SolveTrailAndroid/数字构建号`，从 4 起显示检查入口。客户端只拦截用户在主框架直接点击的同站 `GET /download/?check=1`。普通浏览器访问仍返回下载页。
+
+宿主机匿名请求 `GET https://api.github.com/repos/xingchen7749/SolveTrail/releases?per_page=100`，筛选最近发布的非草稿、非预发布 `android-年.月.日`，允许从 `-2` 起的同日序号。同步时从 `https://github.com/xingchen7749/SolveTrail/releases/download/android-{label}/` 获取 `SolveTrail-{label}.apk.sha256` 和同名 APK。`version` 仅含日期。要求 GitHub 提供 SHA-256，APK 上限 128 MiB。网络、限流、格式或校验错误均保留已发布版本。
 
 ## 外部平台请求
 
