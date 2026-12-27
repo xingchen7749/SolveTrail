@@ -1,0 +1,8 @@
+{% extends 'training/base.html' %}
+{% block title %}获取 APP · SolveTrail{% endblock %}
+{% block content %}
+  <div class="download-page">
+    {% include "training/download_card.html" %}
+    <a class="download-home" href="{% url 'dashboard' %}">使用网页版 ↗</a>
+  </div>
+{% endblock %}

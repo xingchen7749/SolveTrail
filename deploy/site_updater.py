@@ -19,6 +19,8 @@ REPOSITORY = "https://github.com/xingchen7749/SolveTrail.git"
 BEIJING = timezone(timedelta(hours=8))
 SERVICES = ("migrate", "web", "worker")
 DEFAULT = {"mode": "auto", "time": "04:00"}
+ANDROID_CERTIFICATE = "aab1c0fe1b1343890f511a1f2ac3ebb42930f94d4caa7a5e8874e8f9b288034e"
+ANDROID_LIMIT = 128 * 1024 * 1024
 
 
 class Stopped(Exception):
@@ -61,6 +63,76 @@ def file_digest(path):
         for block in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(block)
     return digest.hexdigest()
+
+
+def android_release():
+    request = Request("https://api.github.com/repos/xingchen7749/SolveTrail/releases?per_page=100",
+                      headers={"Accept": "application/vnd.github+json", "User-Agent": "SolveTrail-Updater"})
+    with urlopen(request, timeout=25) as response:
+        releases = json.load(response)
+    candidates = [r for r in releases if not r["draft"] and not r["prerelease"]
+                  and re.fullmatch(r"android-[0-9]{4}\.[0-9]{1,2}\.[0-9]{1,2}", r["tag_name"])]
+    if not candidates:
+        raise Stopped("未找到 Android 正式版。")
+    release = max(candidates, key=lambda r: r["published_at"])
+    version = release["tag_name"].removeprefix("android-")
+    filename = f"SolveTrail-{version}.apk"
+    assets = {a["name"]: a for a in release["assets"] if a["state"] == "uploaded"}
+    if filename not in assets or filename + ".sha256" not in assets:
+        raise Stopped("正式版缺少 APK 或校验文件。")
+    asset = assets[filename]
+    digest = asset.get("digest") or ""
+    if not re.fullmatch("sha256:[0-9a-f]{64}", digest) or not 0 < asset["size"] <= ANDROID_LIMIT:
+        raise Stopped("GitHub 安装包摘要或大小无效。")
+    date = datetime.strptime(release["published_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    notes = (release.get("body") or "").split("APK SHA-256")[0].replace("**", "").strip()
+    return dict(version=version, size=asset["size"], sha256=digest[7:], notes=notes[:1000],
+                date=date.astimezone(BEIJING).date().isoformat())
+
+
+def fetch_android(target, release):
+    version = release["version"]
+    filename = f"SolveTrail-{version}.apk"
+    url = f"https://github.com/xingchen7749/SolveTrail/releases/download/android-{version}/{filename}"
+    with urlopen(url + ".sha256", timeout=25) as response:
+        if response.read(512).decode("ascii").split() != [release["sha256"], filename]:
+            raise Stopped("GitHub 校验文件与安装包摘要不一致。")
+    with urlopen(url, timeout=60) as response, target.open("xb") as stream:
+        remaining = release["size"]
+        while remaining:
+            block = response.read(min(remaining, 1024 * 1024))
+            if not block:
+                raise Stopped("安装包下载不完整。")
+            stream.write(block)
+            remaining -= len(block)
+        if response.read(1):
+            raise Stopped("安装包大小不符。")
+    if file_digest(target) != release["sha256"]:
+        raise Stopped("安装包 SHA-256 校验失败。")
+
+
+def verify_android(path, version):
+    def inspect(tool, *args):
+        executable = shutil.which(tool)
+        if not executable:
+            raise Stopped(f"宿主机缺少 {tool}，请检查升级服务的 PATH。")
+        result = subprocess.run([executable, *args, str(path)], capture_output=True, timeout=45)
+        if result.returncode:
+            raise Stopped(f"{tool} 校验失败。")
+        return result.stdout.decode("utf-8", errors="replace")
+
+    signature = inspect("apksigner", "verify", "--print-certs")
+    if re.findall(r"Signer #\d+ certificate SHA-256 digest: (\w+)", signature) != [ANDROID_CERTIFICATE]:
+        raise Stopped("安装包签名与 SolveTrail 正式版不符。")
+    metadata = inspect("aapt", "dump", "badging")
+    package = re.search(r"package: name='xyz\.xingchen7749\.solvetrail' versionCode='(\d+)' versionName='([^']+)'", metadata)
+    sdk = re.search(r"sdkVersion:'(\d+)'", metadata)
+    systems = {24: "7.0", 25: "7.1", 26: "8.0", 27: "8.1", 28: "9", 29: "10", 30: "11",
+               31: "12", 32: "12L", 33: "13", 34: "14", 35: "15", 36: "16"}
+    if (not package or package[2] != version or "application-debuggable" in metadata
+            or not sdk or int(sdk[1]) not in systems):
+        raise Stopped("请检查正式版包名、版本和最低系统要求。")
+    return int(package[1]), systems[int(sdk[1])]
 
 
 def validate_schedule(payload):
@@ -276,13 +348,59 @@ class Host:
             data = json.load(response)
         return data.get("sha") if isinstance(data, dict) else None
 
-    def check(self, request_id=None):
+    def publish_android(self, release, current):
+        folder = self.control / "android"
+        folder.mkdir(exist_ok=True)
+        temp = folder / (uuid.uuid4().hex + ".tmp.apk")
+        try:
+            fetch_android(temp, release)
+            code, system = verify_android(temp, release["version"])
+            if code <= current.get("version_code", 0) and release["sha256"] != current.get("sha256"):
+                raise Stopped("安装包版本号未递增，已保留原版。")
+            # A reader that opened the old manifest must still find its immutable APK.
+            temp.replace(folder / (release["sha256"] + ".apk"))
+            write(folder / "latest.json", dict(release, version_code=code, android=system))
+        finally:
+            temp.unlink(missing_ok=True)
+
+    def sync_android(self, apply):
+        if self.state.get("recovery"):
+            return
+        folder = self.control / "android"
+        manifest = folder / "latest.json"
+        status = dict(current=self.state.get("android", {}).get("current", ""), latest="",
+                      checked=datetime.now(BEIJING).strftime("%Y-%m-%d %H:%M:%S"))
+        self.publish(android=dict(status, message="正在检查 GitHub 正式版。"))
+        try:
+            current = read(manifest) if manifest.exists() else {}
+            status["current"] = current.get("version", "")
+            release = android_release()
+            status["latest"] = release["version"]
+            apk = folder / (release["sha256"] + ".apk")
+            if (current.get("sha256") == release["sha256"] and apk.is_file()
+                    and file_digest(apk) == release["sha256"]):
+                status["message"] = "安装包已是最新版。"
+            elif apply:
+                self.publish(android=dict(status, message="正在下载并验证安装包。"))
+                self.publish_android(release, current)
+                status.update(current=release["version"], message="安装包已发布。")
+            else:
+                status["message"] = "有待同步的 Android 安装包。"
+        except Stopped as error:
+            status["message"] = str(error)
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, subprocess.TimeoutExpired, HTTPException) as error:
+            status["message"] = f"安装包同步失败（{type(error).__name__}），未切换版本。"
+        self.publish(android=status)
+
+    def check(self, request_id=None, *, android_mode=None):
         def report(phase, **result):
             if request_id:
                 result["manual_check"] = dict(id=request_id, phase=phase, **result)
             self.publish(**result)
 
         report("running", latest="", checked="", routes=[], message="正在检查版本和 GitHub 线路。")
+        if android_mode:
+            self.sync_android(apply=android_mode == "auto")
 
         def measure(name, probe):
             started = time.monotonic()
@@ -531,7 +649,9 @@ class Host:
             if action == "settings":
                 self.publish(schedule=validate_schedule(payload), message="定时设置已保存。")
             elif action == "check":
-                self.check(path.stem)
+                self.check(path.stem, android_mode="notify")
+            elif action == "android":
+                self.sync_android(apply=True)
             elif action == "upgrade":
                 self.upgrade(payload.get("revision"))
             else:
@@ -541,7 +661,7 @@ class Host:
         now = datetime.now(BEIJING)
         if due(self.state, now):
             self.publish(last_day=now.date().isoformat())
-            latest = self.check()
+            latest = self.check(android_mode=self.state["schedule"]["mode"])
             if latest != self.state["current"] and self.state["schedule"]["mode"] == "auto":
                 self.upgrade(latest)
 
@@ -550,7 +670,7 @@ class Host:
         if check.get("phase") == "running":
             message = "宿主机检查中断，请重新检查。"
             self.publish(manual_check=dict(check, phase="done", message=message), message=message)
-        self.publish(check_protocol=1)
+        self.publish(check_protocol=1, android_protocol=1)
         self.recover_interruption()
         if not self.state.get("recovery"):
             self.baseline()

@@ -4,6 +4,21 @@
 
 账号填写、密钥配置和错误处理见[平台同步与凭据](platforms.md)。请求在 Web、Worker 和数据库之间的处理流程见[项目架构](architecture.md)。
 
+## 客户端下载
+
+以下地址均公开，支持 GET 和 HEAD，无需凭据。没有上传接口。页面依设备显示下载方式，识别应用只用于调整界面，不作为权限依据。
+
+| 路径 | 返回内容 |
+| --- | --- |
+| `/download/` | HTML 下载页，含安装帮助或对应设备提示 |
+| `/download/qr.png` | 本站 `/download/` 的 PNG 二维码，忽略请求参数 |
+| `/downloads/latest.json` | UTF-8 JSON 对象。字符串 `version`、`date`、`android`、`sha256` 分别为版本名、发布日期、最低 Android 版本和 64 位十六进制文件摘要。`size` 为正整数字节数，`notes` 为可选纯文本说明 |
+| `/downloads/SolveTrail.apk` | `application/vnd.android.package-archive` 附件，文件名 `SolveTrail.apk` |
+
+Nginx 沿用现有网站反向代理。Django 只读访问宿主机控制目录，自动生成的清单另含整数 `version_code`。缺失文件返回 404。启用脚本的下载卡片读取清单并通过 HEAD 核对 APK 的 Content-Length。请求失败、必要信息缺失或大小不符时提示暂不可用。SHA-256 供下载后自行核对。无脚本时提供固定文件链接。
+
+宿主机匿名请求 `GET https://api.github.com/repos/xingchen7749/SolveTrail/releases?per_page=100`，筛选最近发布的非草稿、非预发布 `android-年.月.日`。同步时从 `https://github.com/xingchen7749/SolveTrail/releases/download/android-{version}/` 获取 `SolveTrail-{version}.apk.sha256` 和同名 APK。要求 GitHub 提供 SHA-256，APK 上限 128 MiB。网络、限流、格式或校验错误均保留已发布版本。
+
 ## 外部平台请求
 
 表中端点均使用 HTTPS。`{uid}` 是平台的数字用户 ID。适配器链接指向组装请求和解析响应的代码。
@@ -103,11 +118,14 @@ Worker 在账号评分资料中保存完整的比赛历史，包含来源时间�
 | --- | --- | --- |
 | GET | 空路径 | 升级控制台 |
 | GET | `status/` | JSON。含 `connected`、`schedule`、`routes`（旧状态或尚未检测时为空数组；每项包含线路名称 `name`、布尔值 `ok`，成功时包含耗时秒数 `seconds`）；已安装时返回 `current`、`latest` 和 `message`，有记录时包含 `checked`、`last_result`、`phase` 和 `recovery` |
-| POST | `check/` | 请求检查固定主分支，重定向至带 `?check=<32 位小写十六进制请求编号>` 的升级页 |
+| POST | `check/` | 检查 Android 正式版和网站主分支，重定向至带 `?check=<32 位小写十六进制请求编号>` 的升级页 |
+| POST | `android/` | 无参数，提交固定来源的安装包同步请求，宿主机不支持或恢复锁定时返回 409 |
 | POST | `upgrade/` | `revision` 为最近检查的完整小写 SHA；过期版本、已部署版本或恢复锁定返回 409，执行前再次核对远端 |
 | POST | `settings/` | `mode` 取 `auto`、`notify`、`off`；`time` 为北京时间 `HH:MM`，无效返回 400 |
 
-升级页和 `status/` 接受同一 `check` 参数。指定编号时，状态接口返回 `check_id` 和 `check_phase`（`queued`、`running`、`done` 或 `unknown`），版本结论、远端版本、检查时间和线路均对应本次请求。宿主机保留最近一次手动检查；旧编号或旧程序无法关联时显示提示。若检查结果与当前可升级版本不一致，`stale_check` 为真，页面隐藏升级按钮。
+新版宿主机返回 `android_protocol=1`。状态中的 `android` 包含当前安装包版本 `current`、GitHub 版本 `latest`、北京时间 `checked` 和结果 `message`。使用与网站相同的 `mode` 和 `time`，只有定时自动升级或手动同步才会发布 APK。
+
+升级页和 `status/` 接受同一 `check` 参数。指定编号时，状态接口返回 `check_id` 和 `check_phase`（`queued`、`running`、`done` 或 `unknown`），网站版本结论、远端版本、检查时间和线路均对应本次请求。宿主机保留最近一次手动检查；旧编号或旧程序无法关联时显示提示。若检查结果与当前可升级版本不一致，`stale_check` 为真，页面隐藏升级按钮。
 
 升级页支持查询参数 `page`（每页 20 条）。宿主机 `control/status.json` 和管理员状态接口的 `history` 数组按安装顺序倒排。每项包含完整 SHA `revision` 和北京时间字符串 `installed_at`（YYYY-MM-DD HH:mm:ss）。首次基线验证成功或正式切换成功时，历史与当前版本一起写入。旧状态缺少历史时，读取接口返回已知当前版本，时间为 null。检查、演练及失败回退均保留已有历史。
 

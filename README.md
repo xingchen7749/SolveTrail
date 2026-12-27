@@ -4,6 +4,8 @@ SolveTrail 是本机运行的个人算法训练网站。可同步多个在线判
 
 [Android 客户端](SolveTrail-Android/README.md) 位于 `SolveTrail-Android/`，通过系统 WebView 访问 HTTPS 站点。网站镜像不包含该目录，部署网站无需安装 Flutter 或 Android SDK。
 
+登录或注册页右上角、登录后菜单底部的「获取 APP」均可打开下载入口。电脑可扫码，Android 手机可直接下载，公开页面为 `/download/`。按[安装包部署说明](docs/deployment.md#发布-android-安装包)配置一次后，宿主机按「管理员控制台 → 网站升级」的时段从 GitHub Releases 同步 Android 正式版。用户始终从本站下载。
+
 ## 从绑定账号开始
 
 1. 在「设置 → 平台账号」绑定一个 OJ 账号，按填写指南补充需要的会话。后台会自动排队首次同步。

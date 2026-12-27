@@ -9,5 +9,6 @@
 **/__pycache__
 *.sqlite3
 staticfiles
+downloads/
 compose.override.yaml
 SolveTrail-Android/

@@ -104,9 +104,10 @@ class AdminConsoleTests(TestCase):
             self.assertEqual(self.client.get(status).json()["check_phase"], "running")
             return sha
 
-        with patch.object(host, "fetch", side_effect=fetch), patch.object(host, "git"), patch.object(
+        with patch.object(host, "sync_android") as sync, patch.object(host, "fetch", side_effect=fetch), patch.object(host, "git"), patch.object(
                 host, "api_revision", return_value=sha), patch.object(host, "upgrade") as upgrade:
             host.tick()
+            sync.assert_called_once_with(apply=False)
             upgrade.assert_not_called()
         result = self.client.get(status).json()
         self.assertEqual(result["check_phase"], "done")
@@ -114,6 +115,25 @@ class AdminConsoleTests(TestCase):
         self.assertEqual(len(result["routes"]), 2)
         host.publish(manual_check={}, routes=[])
         self.assertContains(self.client.get(url), "核对宿主机状态目录")
+
+    def test_manual_android_sync_uses_host_queue_and_recovery_guard(self):
+        url = reverse("site-update-android")
+        host = self.update_host()
+        host.state = {}
+        host.publish(android_protocol=1, android={"current": "2026.12.27", "message": "安装包已发布。"})
+        self.assertContains(self.client.get(reverse("site-updates")), "安装包已发布。")
+        self.assertEqual(self.client.get(url).status_code, 405)
+        secure = Client(enforce_csrf_checks=True)
+        secure.force_login(self.owner)
+        self.assertEqual(secure.post(url).status_code, 403)
+        self.assertEqual(self.client.post(url).status_code, 302)
+        with patch.object(host, "sync_android") as sync:
+            host.tick()
+            sync.assert_called_once_with(apply=True)
+        host.publish(recovery=True)
+        self.assertEqual(self.client.post(url).status_code, 409)
+        self.client.force_login(get_user_model().objects.create_user("reader"))
+        self.assertEqual(self.client.post(url).status_code, 403)
 
     def test_update_settings_are_delivered_to_host(self):
         host = self.update_host()

@@ -146,7 +146,10 @@ def site_update_request(request, action):
     if not state["connected"]:
         return HttpResponse("宿主机未连接。", status=503)
     payload = {}
-    if action == "settings":
+    if action == "android":
+        if state.get("recovery") or not state.get("android_protocol"):
+            return HttpResponse("请先恢复或更新宿主机升级程序。", status=409)
+    elif action == "settings":
         payload = {key: request.POST.get(key, "") for key in ("mode", "time")}
         if not site_updates.valid_schedule(payload["mode"], payload["time"]):
             return HttpResponseBadRequest("升级设置无效。")

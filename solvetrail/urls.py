@@ -1,10 +1,14 @@
 from django.contrib.auth import views as auth
 from django.urls import path
 
-from training.views import accounts, admin_console, contest_center, profile, records, registration
+from training.views import accounts, admin_console, contest_center, downloads, profile, records, registration
 from training.views.appearance import appearance
 
 urlpatterns = [
+    path("download/", downloads.download, name="download"),
+    path("download/qr.png", downloads.qr_code, name="download-qr"),
+    path("downloads/latest.json", downloads.release_file, {"filename": "latest.json"}, name="download-release"),
+    path("downloads/SolveTrail.apk", downloads.release_file, {"filename": "SolveTrail.apk"}, name="download-apk"),
     path("settings/profile/", profile.profile, name="profile"),
     path("settings/profile/username/", profile.change_profile, {"action": "username"}, name="profile-username"),
     path("settings/profile/password/", profile.change_profile, {"action": "password"}, name="profile-password"),
@@ -16,6 +20,7 @@ urlpatterns = [
     path("admin-console/site-updates/", admin_console.site_updates_page, name="site-updates"),
     path("admin-console/site-updates/status/", admin_console.site_update_status, name="site-update-status"),
     path("admin-console/site-updates/check/", admin_console.site_update_request, {"action": "check"}, name="site-update-check"),
+    path("admin-console/site-updates/android/", admin_console.site_update_request, {"action": "android"}, name="site-update-android"),
     path("admin-console/site-updates/upgrade/", admin_console.site_update_request, {"action": "upgrade"}, name="site-update-apply"),
     path("admin-console/site-updates/settings/", admin_console.site_update_request, {"action": "settings"}, name="site-update-settings"),
     path("admin-console/analytics/", admin_console.analytics_page, name="admin-analytics"),

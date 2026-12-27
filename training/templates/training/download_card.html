@@ -1,0 +1,47 @@
+<section class="download-card">
+  <h1 class="brand" id="download-title"><span class="brand-mark" aria-hidden="true">↗</span>SolveTrail</h1>
+  <p class="muted">在手机上查看过题记录和补题进度</p>
+  {% if download_device == "wechat" %}
+    <p class="download-hint">请点击微信右上角的「…」，选择「在浏览器打开」，再按页面提示操作。</p>
+  {% elif download_device == "webview" %}
+    <p class="download-hint">如需下载安装包，请在手机浏览器中打开本站下载页。</p>
+  {% else %}
+    <p class="download-hint" data-ios {% if download_device != "ios" %}hidden{% endif %}>iPhone 和 iPad 可用 Safari 打开本站，点「分享」，选择「添加到主屏幕」。</p>
+    {% if download_device != "ios" %}
+      <div data-android>
+        {% if download_device == "desktop" %}
+          <figure class="download-scan">
+            <img src="{% url 'download-qr' %}" width="180" height="180" alt="SolveTrail 下载页二维码">
+            <figcaption>用 Android 手机扫码下载</figcaption>
+          </figure>
+        {% endif %}
+        <p class="download-status muted" role="status" hidden></p>
+        <a class="button primary download-apk" href="{% url 'download-apk' %}" download hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+          下载 Android 安装包
+        </a>
+        <noscript><a class="button primary" href="{% url 'download-apk' %}" download>下载 Android 安装包</a></noscript>
+        <div class="download-info" data-release="{% url 'download-release' %}" hidden>
+          <p class="muted" data-version></p>
+          {% if download_page %}
+            <details>
+              <summary>版本说明与文件校验</summary>
+              <p data-notes></p>
+              <strong>SHA-256</strong>
+              <code data-hash></code>
+            </details>
+          {% endif %}
+        </div>
+        {% if download_page %}
+          <details>
+            <summary>如何安装？</summary>
+            <p>下载完成后，在浏览器的下载列表中打开 SolveTrail.apk，按系统提示安装。首次安装时，系统可能会要求允许此浏览器安装应用。</p>
+            <p>如果已安装旧调试版，签名不同会导致无法覆盖安装。请先确认能重新登录账号，再卸载调试版并安装新版。</p>
+          </details>
+        {% else %}
+          <a class="download-more" href="{% url 'download' %}">版本说明与安装帮助 ↗</a>
+        {% endif %}
+      </div>
+    {% endif %}
+  {% endif %}
+</section>

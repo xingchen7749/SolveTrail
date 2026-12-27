@@ -42,6 +42,7 @@ TEMPLATES = [{
         "django.template.context_processors.request",
         "training.views.appearance.theme_context",
         "training.views.profile.avatar_context",
+        "training.views.downloads.download_context",
         "django.contrib.auth.context_processors.auth",
         "django.contrib.messages.context_processors.messages",
     ]},

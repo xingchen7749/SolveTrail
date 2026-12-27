@@ -185,6 +185,10 @@
   function render(state) {
     field("connection").textContent = state.connected ? "宿主机已连接" : "宿主机未连接";
     field("current").textContent = state.current || "尚未建立基线";
+    field("android-current").textContent = state.android?.current || "尚未发布";
+    field("android-latest").textContent = state.android?.latest || "尚未检查";
+    field("android-status").textContent = state.android?.message || "等待宿主机检查。";
+    field("android-sync").hidden = !state.android_protocol || state.recovery;
     field("latest").textContent = state.latest || "尚未检查";
     field("checked").textContent = state.checked || "尚未检查";
     field("message").textContent = state.message || "请在部署主机上安装并启动升级程序。";

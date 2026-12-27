@@ -9,15 +9,19 @@
     {% empty %}<li>GitHub Git 直连：尚未检测</li><li>GitHub API 直连：尚未检测</li>{% endfor %}
   </ul></dd>
   <dt>升级状态</dt><dd data-message role="status">{{ update.message|default:"请在部署主机上安装并启动升级程序。" }}</dd>
+  <dt>Android 安装包</dt><dd><span data-android-current>{{ update.android.current|default:"尚未发布" }}</span> · GitHub <span data-android-latest>{{ update.android.latest|default:"尚未检查" }}</span></dd>
+  <dt>安装包状态</dt><dd data-android-status>{{ update.android.message|default:"等待宿主机检查。" }}</dd>
   <dt data-result-label {% if not update.last_result %}hidden{% endif %}>上次升级结果</dt><dd data-result {% if not update.last_result %}hidden{% endif %}>{{ update.last_result }}</dd>
 </dl>
 <p data-recovery {% if not update.recovery %}hidden{% endif %} role="alert">升级已暂停。请在宿主机按恢复文档核对数据库、镜像和运行状态。</p>
 <div data-controls {% if not update.connected %}hidden{% endif %}>
 <div class="update-actions">
 <form data-check method="post" action="{% url 'site-update-check' %}">{% csrf_token %}<button>立即检查</button></form>
+<form data-android-sync {% if not update.android_protocol or update.recovery %}hidden{% endif %} method="post" action="{% url 'site-update-android' %}">{% csrf_token %}<button>同步 Android 安装包</button></form>
 <form data-apply {% if not update.latest or update.latest == update.current or update.recovery or update.stale_check %}hidden{% endif %} method="post" action="{% url 'site-update-apply' %}">{% csrf_token %}
 <input type="hidden" name="revision" value="{{ update.latest }}"><button>升级到此版本</button></form>
 </div>
+<p class="muted">网站与 Android 安装包共用定时设置。「立即检查」只查询版本，手动同步安装包不会重启网站。</p>
 <form class="filters" method="post" action="{% url 'site-update-settings' %}">{% csrf_token %}
 <label>发现新版本时<select name="mode"><option value="auto"{% if update.schedule.mode == 'auto' %} selected{% endif %}>自动升级</option><option value="notify"{% if update.schedule.mode == 'notify' %} selected{% endif %}>仅提醒</option><option value="off"{% if update.schedule.mode == 'off' %} selected{% endif %}>关闭定时检查</option></select></label>
 <label>每日检查时间（北京时间）<input type="time" name="time" required value="{{ update.schedule.time }}"></label><button>保存设置</button></form>

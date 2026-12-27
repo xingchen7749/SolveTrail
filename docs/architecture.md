@@ -26,6 +26,12 @@
 
 [网站升级](../training/services/site_updates.py) 通过受限的文件协议提交请求。[宿主机程序](../deploy/site_updater.py) 执行构建、备份、切换和恢复。Web 和 Worker 不需要 Docker 权限。操作步骤见[升级与恢复指南](site-updates.md)。
 
+## 客户端下载
+
+[下载视图](../training/views/downloads.py) 单独处理公开下载页、设备提示、按站点地址生成二维码和本地文件响应。二维码只包含当前站点的 `/download/`。网页复用同一张[下载卡片](../training/templates/training/download_card.html)，桌面弹窗在打开时才创建并请求版本信息。脚本只读取同站清单和固定 APK 地址，不从清单解析跳转链接。
+
+[宿主机程序](../deploy/site_updater.py) 通过网站升级的队列、定时设置和状态文件管理 APK。正式包验证通过后，按文件摘要保存到 `control/android/`，再原子替换 `latest.json`。Django 通过现有控制目录只读挂载解析当前摘要，Nginx 沿用网站反向代理。未接管的本地开发可使用根目录 `downloads/`。Compose 不增加挂载，网站镜像和训练数据库均不包含发布文件。详见[安装包发布](deployment.md#发布-android-安装包)。
+
 ## 网页资源
 
 公共入口是 [base.html](../training/templates/training/base.html)。`base.css` 定义主题和基础排版，`navigation.css` 与 `navigation.js` 只在登录后加载。分区样式通过 `section_styles` 在公共组件之前引入，页面专用资源通过 `page_assets` 引入。记录表格拖动由 `submissions.js` 处理，总览和平台账号页共享 `sync.js`。

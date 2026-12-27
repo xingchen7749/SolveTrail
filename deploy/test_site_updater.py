@@ -99,6 +99,74 @@ class ScheduleTests(unittest.TestCase):
             with self.assertRaises(updater.Stopped):
                 updater.validate_schedule({"mode": mode, "time": hour})
 
+    def test_android_on_same_schedule_even_with_unchanged_site(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            host = updater.Host(Path(tmp))
+            host.control.mkdir()
+            sha = "a" * 40
+            host.state = {"current": sha}
+            for mode in ("auto", "notify", "off"):
+                host.publish(last_day="", schedule={"mode": mode, "time": "00:00"})
+                with patch.object(host, "sync_android") as sync, patch.object(host, "fetch", return_value=sha), \
+                        patch.object(host, "git"), patch.object(host, "api_revision", return_value=sha), \
+                        patch.object(host, "upgrade") as upgrade:
+                    host.tick()
+                    host.tick()
+                    if mode == "off":
+                        sync.assert_not_called()
+                    else:
+                        sync.assert_called_once_with(apply=mode == "auto")
+                    upgrade.assert_not_called()
+
+    def test_android_stable_only_verified_and_published_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            host = updater.Host(Path(tmp))
+            host.control.mkdir()
+            host.state = {}
+            blob = b"sample APK"
+            sha = updater.hashlib.sha256(blob).hexdigest()
+            name = "SolveTrail-2026.12.27.apk"
+            release = dict(tag_name="android-2026.12.27", draft=False, prerelease=False,
+                           published_at="2026-12-26T16:09:00Z",
+                           assets=[dict(name=name, size=len(blob), digest="sha256:" + sha, state="uploaded"),
+                                   dict(name=name + ".sha256", state="uploaded")])
+            newer = dict(release, published_at="2026-12-27T16:09:00Z", tag_name="android-2026.12.28")
+            releases = [dict(newer, draft=True), dict(newer, prerelease=True),
+                        dict(newer, tag_name="website"), release]
+            def response():
+                return BytesIO(updater.json.dumps(releases).encode())
+            checksum = f"{sha}  {name}".encode()
+            replies = [response(), response(), BytesIO(checksum), BytesIO(blob), response()]
+            with patch.object(updater, "urlopen", side_effect=replies), \
+                    patch.object(updater, "verify_android", return_value=(3, "7.0")) as verify:
+                host.sync_android(False)
+                path = host.control / "android" / "latest.json"
+                self.assertFalse(path.exists())
+                host.sync_android(True)
+                manifest = updater.read(path)
+                self.assertEqual(manifest["date"], "2026-12-27")
+                self.assertEqual(manifest["version_code"], 3)
+                self.assertEqual((path.parent / (sha + ".apk")).read_bytes(), blob)
+                host.sync_android(True)
+                verify.assert_called_once()
+                self.assertEqual(host.state["android"]["current"], "2026.12.27")
+            for failure in ("digest", "signature", "downgrade", "offline"):
+                newer["assets"] = [dict(a, name=a["name"].replace(".27", ".28")) for a in release["assets"]]
+                new_hash = updater.hashlib.sha256(b"sample NEW").hexdigest()
+                newer["assets"][0]["digest"] = "sha256:" + new_hash
+                replies = [BytesIO(updater.json.dumps([newer]).encode()),
+                           BytesIO(f"{new_hash}  SolveTrail-2026.12.28.apk".encode()),
+                           BytesIO(blob if failure == "digest" else b"sample NEW")]
+                with self.subTest(failure=failure), patch.object(updater, "urlopen",
+                        side_effect=TimeoutError() if failure == "offline" else replies), patch.object(
+                        updater, "verify_android", return_value=(3, "7.0"),
+                        side_effect=updater.Stopped("签名错误") if failure == "signature" else None) as verify:
+                    host.sync_android(True)
+                    if failure == "digest":
+                        verify.assert_not_called()
+                    self.assertEqual(updater.read(path), manifest)
+                    self.assertEqual(list(path.parent.glob("*.tmp.apk")), [])
+
 
 @unittest.skipUnless(os.environ.get("RUN_SITE_UPDATE_DOCKER_TESTS") == "1", "isolated Docker integration")
 class DeploymentTests(unittest.TestCase):
@@ -160,7 +228,8 @@ class DeploymentTests(unittest.TestCase):
                         return sha
                     target = commit("second")
                     host.publish(last_day="", schedule={"mode": "auto", "time": "00:00"})
-                    host.tick()
+                    with patch.object(host, "sync_android"):
+                        host.tick()
                     self.assertEqual(host.state["current"], target)
                     host.compose("restart", "web", "worker")
                     host.verify_app()

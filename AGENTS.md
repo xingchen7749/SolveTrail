@@ -57,6 +57,7 @@ SolveTrail 是独立开发的个人算法训练网站，帮助使用者同步多
 - **赛事中心**。`training.views.contest_center` 提供页面和操作入口，`training.contests.contest_center` 负责后台调度、断点与重试，`training.contests.catalog` 管理目录队列并发布比赛题单。日程、矩阵目录和参赛证据分别由 `calendar_sources`、`tracker_sources` 和 `contest_progress` 读取。比赛题目继续使用已有适配器、目录和题目标识。
 
 - **页面资源**。全站布局和登录后导航由 `base.html` 引入。模板用 `section_styles` 和 `page_assets` 加载分区样式和页面资源。保留未启用 JavaScript 时的表单和链接。
+- **客户端下载**。`training.views.downloads` 提供公开下载页、同站二维码和只读文件响应。宿主机 `deploy/site_updater.py` 按网站升级时段检查 GitHub Android 正式版，核对摘要、签名和包信息后发布。生产环境由宿主机 Nginx 反向代理固定的 APK 和版本清单地址。发布文件不进 Git、网站镜像或训练数据库。
 - **测试**。`training/tests/` 按业务分组，公共样例放在 `helpers.py`、`sync_fixtures.py` 和 `contest_fixtures.py`。测试模块之间不相互导入。
 
 ## 文档同步

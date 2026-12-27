@@ -46,7 +46,7 @@ if (rail) {
 
   open.addEventListener("click", () => setDrawer(!expanded));
   document.addEventListener("keydown", event => {
-    if (!expanded) return;
+    if (!expanded || document.querySelector("dialog[open]")) return;
     if (event.key === "Escape") {
       event.preventDefault();
       setDrawer(false);
