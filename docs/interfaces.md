@@ -232,9 +232,9 @@ Worker 在账号评分资料中保存完整的比赛历史，包含来源时间�
 
 ## 公开比赛日程订阅
 
-`GET /api/v1/contests/` 允许匿名访问，不需要 Token 或 Cookie。只读赛事中心的公开日程快照，不访问第三方、不派发任务。可选参数为上海自然日 `start` 和 `end`（YYYY-MM-DD，默认今天至起日后 30 天，含首尾最多 180 天）、逗号分隔的 `platform` 和单个 `status=upcoming|running|finished`。
+`GET /api/v1/contests/` 允许匿名访问，不需要 Token 或 Cookie。只读赛事中心的公开日程快照，不访问第三方、不派发任务。可选参数为上海自然日 `start` 和 `end`（YYYY-MM-DD，默认今天至起日后 30 天，含首尾最多 180 天）、分别以英文逗号分隔的 `platform`、`category` 和单个 `status=upcoming|running|finished`。
 
-成功返回 JSON，包含 `version`、`timezone`、`generated_at`、`start`、`end`、`count`、`sources` 和 `results`。按时间交集一次返回所有匹配场次，来源失败时沿用历史快照。缺失不代表取消。参数错误返回 400，非 GET 返回 405，站点升级维护时返回 503。详见 [Solve 接口字段、错误码及同步建议](solve-contests-api.md)。
+成功返回 JSON，包含 `version`、`timezone`、`generated_at`、`start`、`end`、`count`、`sources` 和 `results`。每场比赛的 `results[].category` 为补题 Tracker 分类规则识别的赛事系列字符串，未识别时为“其他”。`category` 精确匹配任一所选系列，与平台、状态和日期条件取交集。空项或未知系列返回 400 `invalid_category`。按时间交集一次返回所有匹配场次，来源失败时沿用历史快照。缺失不代表取消。参数错误返回 400，非 GET 返回 405，站点升级维护时返回 503。详见 [Solve 接口字段、错误码及同步建议](solve-contests-api.md)。
 
 ## 赛事中心
 

@@ -88,7 +88,7 @@ def public_contests(request):
         return response
 
     params = request.GET
-    if any(key not in {"start", "end", "platform", "status"} or len(values) != 1
+    if any(key not in {"start", "end", "platform", "status", "category"} or len(values) != 1
            for key, values in params.lists()):
         return contest_api_error("invalid_parameter", "存在未知或重复的查询参数")
     zone = contest_center.SHANGHAI
@@ -104,6 +104,12 @@ def public_contests(request):
         return contest_api_error("date_range_too_large", "最多查询 180 个自然日")
 
     platforms = calendar_sources.PLATFORMS
+    categories = set()
+    if "category" in params:
+        categories = {value.strip() for value in params["category"].split(",")}
+        supported = {label for platform in platforms for label in tracker_sources.CATEGORIES[platform]}
+        if not categories.issubset(supported):
+            return contest_api_error("invalid_category", "赛事系列为空或不受支持")
     if "platform" in params:
         selected = {value.strip() for value in params["platform"].split(",")}
         if not selected.issubset(platforms):
@@ -132,9 +138,13 @@ def public_contests(request):
         if status and item["phase"] != status:
             continue
         platform, key = item["platform"], item["key"]
+        category = tracker_sources.category(platform, key, item["title"])
+        if categories and category not in categories:
+            continue
         results.append({
             "id": f"{platform}:{key}", "platform": platform, "platform_name": item["platform_name"],
             "contest_key": key, "title": item["title"], "url": contest_url(platform, key),
+            "category": category,
             "start_time": item["start_local"].isoformat(), "end_time": item["end_local"].isoformat(),
             "duration_seconds": item["end"] - item["start"], "status": item["phase"],
         })

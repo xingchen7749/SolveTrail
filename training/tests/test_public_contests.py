@@ -61,8 +61,42 @@ class PublicContestsTests(ContestCase):
             "results": [{"id": "codeforces:12", "platform": "codeforces", "platform_name": "Codeforces",
                          "contest_key": "12", "title": "Sample", "url": "https://codeforces.com/contest/12",
                          "start_time": "2025-02-01T23:30:00+08:00", "end_time": "2025-02-02T01:30:00+08:00",
-                         "duration_seconds": 7200, "status": "running"}],
+                         "category": "其他", "duration_seconds": 7200, "status": "running"}],
         })
+
+    def test_tracker_categories_from_public_snapshots(self):
+        cases = [
+            (Platform.CODEFORCES, "12", "Educational Codeforces Round 1 (Div. 2)", "Educational"),
+            (Platform.ATCODER, "abc123", "Sample", "ABC"),
+            (Platform.NOWCODER, "42", "牛客小白月赛", "小白月赛"),
+            (Platform.LUOGU, "23", "Sample", "公开赛"),
+            (Platform.LEETCODE_CN, "weekly-contest-123", "Sample", "周赛"),
+            (Platform.LEETCODE, "biweekly-contest-45", "Sample", "双周赛"),
+        ]
+        for platform, key, title, _ in cases:
+            self.source(platform, [calendar_sources.event(platform, key, title, SECOND, duration=7200)])
+        with self.assertNumQueries(1):
+            results = self.get()["results"]
+        self.assertEqual({row["id"]: row["category"] for row in results},
+                         {f"{platform}:{key}": label for platform, key, _, label in cases})
+
+    def test_category_selection_combines_with_platform_and_status(self):
+        self.source(Platform.ATCODER, [self.event(key, platform=Platform.ATCODER)
+                                       for key in ("abc1", "arc1")])
+        self.source(Platform.LEETCODE_CN, [self.event("weekly-contest-1", platform=Platform.LEETCODE_CN)])
+        self.source(Platform.LEETCODE, [self.event("weekly-contest-2", 60, platform=Platform.LEETCODE)])
+        with self.assertNumQueries(1):
+            data = self.get(category=" ABC, 周赛,ABC ", status="running")
+        self.assertEqual([row["id"] for row in data["results"]], ["atcoder:abc1", "leetcode-cn:weekly-contest-1"])
+        self.assertEqual(self.get(platform="leetcode", category="周赛")["count"], 1)
+        empty = self.get(platform="atcoder", category="周赛")
+        self.assertEqual(empty["results"], [])
+        self.assertEqual([row["platform"] for row in empty["sources"]], ["atcoder"])
+
+    def test_encoded_plus_in_category(self):
+        self.source(items=[{**self.event(), "title": "Round (Div. 1 + Div. 2)"}, self.event("13")])
+        data = self.guest.get(self.path + "?category=Div.%201%20%2B%202").json()
+        self.assertEqual([row["category"] for row in data["results"]], ["Div. 1 + 2"])
 
     def test_midnight_overlap_and_default_shanghai_day(self):
         self.source(items=[self.event(), self.event("2", 0, 1800), self.event("3", 1800),
@@ -125,6 +159,9 @@ class PublicContestsTests(ContestCase):
             ({"start": "2025-01-01", "end": "2025-06-30"}, "date_range_too_large"),
             ({"platform": "codeforces,qoj"}, "invalid_platform"), ({"platform": ""}, "invalid_platform"),
             ({"status": "attended"}, "invalid_status"), ({"status": ""}, "invalid_status"),
+            ({"category": ""}, "invalid_category"), ({"category": "ABC, "}, "invalid_category"),
+            ({"category": "ABC,unknown"}, "invalid_category"), ({"category": "abc"}, "invalid_category"),
+            ({"category": ["ABC", "ARC"]}, "invalid_parameter"),
             ({"page": "1"}, "invalid_parameter"), ({"status": ["running", "finished"]}, "invalid_parameter"),
         ]:
             with self.subTest(params=params), self.assertNumQueries(0):

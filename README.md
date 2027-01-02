@@ -16,7 +16,7 @@ Android 构建号 4 起每天首次打开或返回前台时检查本站版本，
 
 ## 订阅公开比赛日程
 
-Solve 等客户端可匿名请求 `GET /api/v1/contests/`，无需登录或携带 Cookie。默认返回上海今天至第 30 天（含首尾）的公开比赛。启动本地服务后可试用以下命令。
+Solve 等客户端可匿名请求 `GET /api/v1/contests/`，无需登录或携带 Cookie。默认返回上海今天至第 30 天（含首尾）的公开比赛，每场比赛的 `category` 字段按补题 Tracker 的规则标注赛事系列。可用 `?category=ABC,ARC` 同时订阅两个系列，也可叠加平台和状态筛选。启动本地服务后可试用以下命令。
 
 ```sh
 curl "http://127.0.0.1:8000/api/v1/contests/?platform=codeforces,atcoder"

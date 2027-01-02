@@ -11,7 +11,7 @@
 
 ## 比赛和补题
 
-[公开日程 API](solve-contests-api.md) 与赛事网页共用 `snapshot_events` 解析比赛时间和状态。API 一次查询选定平台的 `ContestCenterSource` 日程快照，按请求日期取交集，仅输出公开字段。网页仍按当前时间筛选前 7 天至后 90 天，单独处理个人参赛记录。
+[公开日程 API](solve-contests-api.md) 与赛事网页共用 `snapshot_events` 解析比赛时间和状态。API 一次查询选定平台的 `ContestCenterSource` 日程快照，按请求日期取交集，复用 `tracker_sources.category` 从公开快照计算赛事系列，仅输出公开字段。网页仍按当前时间筛选前 7 天至后 90 天，单独处理个人参赛记录。
 
 | 入口 | 职责 |
 | --- | --- |

@@ -61,7 +61,7 @@ docker compose exec web python -m unittest deploy.test_site_updater -v
 
 ### 赛事中心与补题
 
-- 用 `python manage.py test training.tests.test_public_contests` 验证[公开订阅接口](solve-contests-api.md)。匿名与登录结果一致，单次查询，无网络请求、入队或私人字段。核对上海午夜、跨日交集、状态边界、180 天上限、平台筛选、改期 ID、失败回退、空快照及 400、405、503 响应。
+- 用 `python manage.py test training.tests.test_public_contests` 验证[公开订阅接口](solve-contests-api.md)。匿名与登录结果一致，单次查询，无网络请求、入队或私人字段。核对六个平台的 `category` 与补题 Tracker 分类规则一致，无法识别时返回“其他”。核对分类多选、去重、中文、加号编码、与平台及状态组合、无匹配时保留来源和非法分类报错。核对上海午夜、跨日交集、状态边界、180 天上限、平台筛选、改期 ID、失败回退、空快照及 400、405、503 响应。
 
 - 日程按北京时间展示。参赛历史、核验结果及私有比赛目录按账号归属访问。赛内 AC 必须属于同一账号和比赛，提交时间处于 `[开赛, 结束)`。后台重试保留既有记录与分页断点。
 - 补题 Tracker 提供 ICPC/CCPC、Codeforces、AtCoder、牛客、洛谷和力扣两站七个入口。洛谷与力扣两站从近到远回填已结束的公开比赛，增量刷新保留历史。力扣两站独立匹配 AC。洛谷题单按账号权限补全，同场只计一次，缺题时不能标记整场完成。
