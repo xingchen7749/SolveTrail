@@ -4,6 +4,11 @@ import java.net.URI
 
 internal class SitePolicy(private val host: String) {
     val home = "https://$host/"
+    val releaseUrl = home + "downloads/latest.json"
+    val apkUrl = home + "downloads/SolveTrail.apk"
+
+    fun isUpdateCheck(url: String, mainFrame: Boolean, gesture: Boolean, redirect: Boolean, method: String) =
+        url == home + "download/?check=1" && mainFrame && gesture && !redirect && method == "GET"
 
     enum class Route { SITE, BROWSER, BLOCK }
 
